@@ -2,15 +2,17 @@
  * Panel de pedidos (Google Apps Script)
  * Pega TODO este archivo en Extensiones > Apps Script de tu hoja de Google.
  * - doPost: recibe cada pedido de la página pública y lo guarda como una fila.
- * - doGet: muestra tu panel privado para ver y marcar los pedidos.
+ * - doGet: muestra tu panel privado (pedidos y clientes) o busca un cliente por RUC.
+ * (Archivo generado: el panel se edita en panel/src/panel.html)
  */
 var HOJA = 'Pedidos';
 var COLUMNAS = ['Recibido', 'Pedido', 'Tipo', 'Nombre', 'Negocio', 'Teléfono', 'Ciudad', 'Dirección', 'Entrega', 'Productos', 'Notas', 'Estado',
   'Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura'];
-var HOJA_CLIENTES = 'Clientes';
-var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido', 'Crédito autorizado'];
-var OPC_CREDITO = ['No', '8 días', '15 días', '30 días'];
 var ESTADOS = ['pendiente', 'proceso', 'atendido'];
+var HOJA_CLIENTES = 'Clientes';
+// Columnas de Clientes: A Código, B RUC, C Razón social, D Dir. factura, E Correo, F Teléfono, G Ciudad, H Creado, I Último pedido, J Crédito, K Dir. entrega
+var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido', 'Crédito autorizado', 'Dirección entrega'];
+var OPC_CREDITO = ['No', '8 días', '15 días', '30 días'];
 
 function hoja_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -21,7 +23,6 @@ function hoja_() {
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, COLUMNAS.length).setFontWeight('bold');
   } else if (sh.getLastColumn() < COLUMNAS.length) {
-    // Hoja creada con la versión anterior: agrega las columnas nuevas al final
     sh.getRange(1, 1, 1, COLUMNAS.length).setValues([COLUMNAS]).setFontWeight('bold');
   }
   return sh;
@@ -34,52 +35,14 @@ function hojaClientes_() {
     sh = ss.insertSheet(HOJA_CLIENTES);
     sh.appendRow(COL_CLIENTES);
     sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, COL_CLIENTES.length).setFontWeight('bold');
     sh.getRange('B:B').setNumberFormat('@');
   }
-  if (sh.getLastColumn() < COL_CLIENTES.length) {
-    // Agrega la columna "Crédito autorizado" con una lista para elegir
+  if (sh.getLastColumn() < COL_CLIENTES.length || String(sh.getRange(1, COL_CLIENTES.length).getValue()) !== COL_CLIENTES[COL_CLIENTES.length - 1]) {
     sh.getRange(1, 1, 1, COL_CLIENTES.length).setValues([COL_CLIENTES]).setFontWeight('bold');
     sh.getRange(2, 10, sh.getMaxRows() - 1, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(OPC_CREDITO, true).setAllowInvalid(false).build());
   }
   return sh;
-}
-
-/** Días de crédito autorizados para un cliente (0 = sin crédito). */
-function diasCredito_(valor) {
-  var m = String(valor || '').match(/\d+/);
-  return m ? +m[0] : 0;
-}
-
-/** Busca el cliente por RUC/cédula; si no existe lo crea con el siguiente código (CLI-0001, CLI-0002…). */
-function codigoCliente_(d) {
-  var ruc = String(d['RUC / Cédula'] || '').replace(/\D/g, '');
-  if (!ruc) return '';
-  var sh = hojaClientes_();
-  var n = sh.getLastRow();
-  var datos = [txt_(d['Razón social'], 200), txt_(d['Dirección factura'], 250), txt_(d['Correo factura'], 120), txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80)];
-  if (n > 1) {
-    var filas = sh.getRange(2, 1, n - 1, 2).getValues();
-    for (var i = 0; i < filas.length; i++) {
-      if (String(filas[i][1]).replace(/\D/g, '') === ruc) {
-        // Cliente existente: solo actualiza los datos que vinieron llenos
-        var actuales = sh.getRange(i + 2, 3, 1, 5).getValues()[0];
-        sh.getRange(i + 2, 3, 1, 5).setValues([datos.map(function (v, k) { return v ? v : actuales[k]; })]);
-        sh.getRange(i + 2, 9).setValue(new Date());
-        var guardado = sh.getRange(i + 2, 3, 1, 3).getValues()[0];
-        d['Razón social'] = guardado[0]; d['Dirección factura'] = guardado[1]; d['Correo factura'] = guardado[2];
-        return String(filas[i][0]);
-      }
-    }
-  }
-  var max = 0;
-  if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) {
-    var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]);
-  });
-  var codigo = 'CLI-' + ('0000' + (max + 1)).slice(-4);
-  sh.appendRow([codigo, ruc].concat(datos).concat([new Date(), new Date()]));
-  return codigo;
 }
 
 /** Solo la dueña de la hoja puede ver el panel. */
@@ -89,33 +52,103 @@ function esDuena_() {
 }
 function exigirDuena_() { if (!esDuena_()) throw new Error('Acceso restringido'); }
 
-function txt_(v, max) { return String(v == null ? '' : v).slice(0, max || 500); }
+function txt_(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 500); }
+function soloNumeros_(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+
+/** Días de crédito autorizados (0 = sin crédito). */
+function diasCredito_(valor) {
+  var m = String(valor || '').match(/\d+/);
+  return m ? +m[0] : 0;
+}
+
+/** Lee todos los clientes y pone código a los que no tienen (por ejemplo, los pegados de un archivo). */
+function leerClientes_() {
+  var sh = hojaClientes_();
+  var n = sh.getLastRow();
+  if (n < 2) return { sh: sh, filas: [] };
+  var filas = sh.getRange(2, 1, n - 1, COL_CLIENTES.length).getValues();
+  var max = 0;
+  filas.forEach(function (r) { var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+  filas.forEach(function (r, i) {
+    if (!String(r[0]).trim() && soloNumeros_(r[1])) {
+      max++;
+      r[0] = 'CLI-' + ('0000' + max).slice(-4);
+      sh.getRange(i + 2, 1).setValue(r[0]);
+    }
+  });
+  return { sh: sh, filas: filas };
+}
+
+function buscarFila_(datos, ruc) {
+  for (var i = 0; i < datos.filas.length; i++) if (soloNumeros_(datos.filas[i][1]) === ruc) return i;
+  return -1;
+}
+
+function siguienteCodigo_(datos) {
+  var max = 0;
+  datos.filas.forEach(function (r) { var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+  return 'CLI-' + ('0000' + (max + 1)).slice(-4);
+}
+
+/**
+ * Crea o actualiza un cliente. c = {ruc, razon, dirFactura, correo, telefono, ciudad, dirEntrega, credito?}
+ * Los campos vacíos no borran lo que ya estaba guardado. Devuelve la fila guardada.
+ */
+function guardarCliente_(c, esPedido) {
+  var ruc = soloNumeros_(c.ruc);
+  if (ruc.length !== 10 && ruc.length !== 13) throw new Error('El RUC debe tener 13 números o la cédula 10.');
+  var datos = leerClientes_();
+  var sh = datos.sh;
+  var i = buscarFila_(datos, ruc);
+  var nuevos = { 2: txt_(c.razon, 200), 3: txt_(c.dirFactura, 250), 4: txt_(c.correo, 120), 5: txt_(c.telefono, 60), 6: txt_(c.ciudad, 80), 10: txt_(c.dirEntrega, 250) };
+  if (c.credito != null && OPC_CREDITO.indexOf(c.credito) >= 0) nuevos[9] = c.credito;
+  var fila;
+  if (i >= 0) {
+    fila = datos.filas[i];
+    Object.keys(nuevos).forEach(function (k) { if (nuevos[k]) fila[k] = nuevos[k]; });
+    if (esPedido) fila[8] = new Date();
+    sh.getRange(i + 2, 1, 1, COL_CLIENTES.length).setValues([fila]);
+  } else {
+    fila = [siguienteCodigo_(datos), ruc, nuevos[2], nuevos[3], nuevos[4], nuevos[5], nuevos[6], new Date(), esPedido ? new Date() : '', nuevos[9] || 'No', nuevos[10]];
+    sh.getRange(sh.getLastRow() + 1, 2).setNumberFormat('@');
+    sh.appendRow(fila);
+  }
+  return fila;
+}
 
 /** Recibe un pedido de la página pública. */
 function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (!d['Pedido'] || !d['Negocio'] || !d['Productos']) throw new Error('Pedido incompleto');
+    if (!d['Pedido'] || !d['Productos']) throw new Error('Pedido incompleto');
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
     var cliente = '';
     try {
-      cliente = codigoCliente_(d);
+      var ruc = soloNumeros_(d['RUC / Cédula']);
+      var credito = 0;
+      if (ruc) {
+        var fila = guardarCliente_({ ruc: ruc, razon: d['Razón social'], dirFactura: d['Dirección factura'], correo: d['Correo factura'],
+          telefono: d['Teléfono'], ciudad: d['Ciudad'], dirEntrega: d['Dirección'] }, true);
+        cliente = String(fila[0]);
+        credito = diasCredito_(fila[9]);
+        // Completa el pedido con los datos guardados del cliente
+        d['Razón social'] = fila[2]; d['Dirección factura'] = fila[3]; d['Correo factura'] = fila[4];
+        d['Negocio'] = d['Negocio'] || fila[2]; d['Teléfono'] = d['Teléfono'] || fila[5];
+        d['Ciudad'] = d['Ciudad'] || fila[6]; d['Dirección'] = d['Dirección'] || fila[10];
+      }
       var pago = String(d['Forma de pago'] || '');
       var pide = /cr[eé]dito/i.test(pago) ? diasCredito_(pago) : 0;
-      if (pide && !/pendiente/i.test(pago)) {
-        var info = buscarCliente_(d['RUC / Cédula']);
-        if (!info.encontrado || !info.credito || pide > info.credito) {
-          d['Notas'] = String(d['Notas'] || '').replace(pago, pago + ' (PENDIENTE DE CONFIRMAR)');
-        }
+      if (pide && !/pendiente/i.test(pago) && pide > credito) {
+        d['Notas'] = String(d['Notas'] || '').replace(pago, pago + ' (PENDIENTE DE CONFIRMAR)');
       }
-      hoja_().getRange('N:N').setNumberFormat('@');
-      hoja_().appendRow([
-        new Date(), txt_(d['Pedido'], 20), txt_(d['Tipo'], 20), txt_(d['Nombre'], 120), txt_(d['Negocio'], 160),
-        txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 200), txt_(d['Fecha de entrega'], 20),
+      var sh = hoja_();
+      sh.getRange(sh.getLastRow() + 1, 14).setNumberFormat('@');
+      sh.appendRow([
+        new Date(), txt_(d['Pedido'], 20), txt_(d['Tipo'], 20), txt_(d['Nombre'], 120), txt_(d['Negocio'], 200),
+        txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 250), txt_(d['Fecha de entrega'], 20),
         txt_(d['Productos'], 5000), txt_(d['Notas'], 1000), 'pendiente',
-        cliente, String(d['RUC / Cédula'] || '').replace(/\D/g, ''), txt_(d['Razón social'], 200),
-        txt_(d['Dirección factura'], 250), txt_(d['Correo factura'], 120)
+        cliente, ruc, txt_(d['Razón social'], 200), txt_(d['Dirección factura'], 250), txt_(d['Correo factura'], 120)
       ]);
     } finally { lock.releaseLock(); }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, cliente: cliente })).setMimeType(ContentService.MimeType.JSON);
@@ -126,21 +159,15 @@ function doPost(e) {
 
 /** Busca un cliente por RUC para la página pública (solo devuelve datos parciales). */
 function buscarCliente_(rucTexto) {
-  var ruc = String(rucTexto || '').replace(/\D/g, '');
-  var res = { encontrado: false };
-  if (ruc.length !== 10 && ruc.length !== 13) return res;
-  var sh = hojaClientes_();
-  var n = sh.getLastRow();
-  if (n < 2) return res;
-  var filas = sh.getRange(2, 1, n - 1, 5).getValues();
-  for (var i = 0; i < filas.length; i++) {
-    if (String(filas[i][1]).replace(/\D/g, '') === ruc) {
-      return { encontrado: true, cliente: String(filas[i][0]), razon: String(filas[i][2]),
-        credito: diasCredito_(sh.getRange(i + 2, 10).getValue()),
-        correo: ocultarCorreo_(String(filas[i][4])), direccion: ocultarTexto_(String(filas[i][3])) };
-    }
-  }
-  return res;
+  var ruc = soloNumeros_(rucTexto);
+  if (ruc.length !== 10 && ruc.length !== 13) return { encontrado: false };
+  var datos = leerClientes_();
+  var i = buscarFila_(datos, ruc);
+  if (i < 0) return { encontrado: false };
+  var r = datos.filas[i];
+  return { encontrado: true, cliente: String(r[0]), razon: String(r[2]), credito: diasCredito_(r[9]),
+    correo: ocultarCorreo_(String(r[4])), direccion: ocultarTexto_(String(r[3])),
+    entrega: ocultarTexto_(String(r[10] || '')), ciudad: String(r[6] || '') };
 }
 function ocultarCorreo_(c) {
   var m = c.match(/^(.)[^@]*(@.+)$/);
@@ -155,7 +182,7 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify(buscarCliente_(e.parameter.ruc))).setMimeType(ContentService.MimeType.JSON);
   }
   if (!esDuena_()) return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">Acceso restringido.</p>');
-  hoja_();
+  hoja_(); hojaClientes_();
   return HtmlService.createHtmlOutput(PANEL_HTML)
     .setTitle('Panel de pedidos')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -172,10 +199,10 @@ function obtenerPedidos() {
     return {
       fila: i + 2,
       recibido: r[0] instanceof Date ? r[0].getTime() : null,
-      pedido: r[1], tipo: r[2], nombre: r[3], negocio: r[4], telefono: r[5], ciudad: r[6],
-      direccion: r[7], entrega: r[8] instanceof Date ? Utilities.formatDate(r[8], Session.getScriptTimeZone(), 'dd/MM/yyyy') : String(r[8] || ''),
-      productos: String(r[9] || ''), notas: r[10], estado: String(r[11] || 'pendiente'),
-      cliente: r[12] || '', ruc: String(r[13] || ''), razon: r[14] || '', dirFactura: r[15] || '', correoFactura: r[16] || ''
+      pedido: String(r[1]), tipo: String(r[2]), nombre: String(r[3]), negocio: String(r[4]), telefono: String(r[5]), ciudad: String(r[6]),
+      direccion: String(r[7]), entrega: r[8] instanceof Date ? Utilities.formatDate(r[8], Session.getScriptTimeZone(), 'dd/MM/yyyy') : String(r[8] || ''),
+      productos: String(r[9] || ''), notas: String(r[10] || ''), estado: String(r[11] || 'pendiente'),
+      cliente: String(r[12] || ''), ruc: String(r[13] || ''), razon: String(r[14] || ''), dirFactura: String(r[15] || ''), correoFactura: String(r[16] || '')
     };
   }).reverse();
 }
@@ -190,52 +217,24 @@ function cambiarEstado(fila, pedido, estado) {
   return true;
 }
 
-var PANEL_HTML = '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
-'<style>' +
-':root{--bg:#f3f5f8;--paper:#fff;--ink:#18222f;--muted:#5d6b7c;--line:#d8dee7;--accent:#1f4fd1;--accent-soft:#e6ecfb;--ok:#1d7a4a;--ok-soft:#e2f3ea;--warn:#a35c00;--warn-soft:#fdf0dc}' +
-'@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--paper:#171e28;--ink:#e7ecf3;--muted:#97a3b3;--line:#2a3442;--accent:#7aa2ff;--accent-soft:#1c2a47;--ok:#5fd19a;--ok-soft:#173528;--warn:#f2b156;--warn-soft:#3a2a12;color-scheme:dark}}' +
-'*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}' +
-'.wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:14px}' +
-'h1{margin:0;font-size:1.6rem}.sub{margin:0;color:var(--muted);font-size:.9rem}' +
-'.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
-'.chip{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:7px 13px;font:inherit;font-size:.88rem;cursor:pointer}' +
-'.chip[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}' +
-'input[type=search]{flex:1;min-width:160px;font:inherit;font-size:16px;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink)}' +
-'.order{background:var(--paper);border:1px solid var(--line);border-left:5px solid var(--warn);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}' +
-'.order.proceso{border-left-color:var(--accent)}.order.atendido{border-left-color:var(--ok);opacity:.85}' +
-'.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}.who{font-weight:600}' +
-'.meta{color:var(--muted);font-size:.86rem;display:flex;flex-wrap:wrap;gap:2px 14px}.code{font-family:ui-monospace,Menlo,monospace}' +
-'.pill{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}' +
-'.pill.proceso{background:var(--accent-soft);color:var(--accent)}.pill.atendido{background:var(--ok-soft);color:var(--ok)}' +
-'ul{margin:0;padding-left:18px}.acts{display:flex;flex-wrap:wrap;gap:6px}' +
-'.acts button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;font-size:.85rem;cursor:pointer}' +
-'.empty{color:var(--muted);text-align:center;padding:28px 12px;border:1px dashed var(--line);border-radius:12px}' +
-'.err{color:#b42318}' +
-'</style></head><body><div class="wrap">' +
-'<div><h1>Panel de pedidos</h1><p class="sub" id="upd">Cargando…</p></div>' +
-'<div class="bar" id="filtros"></div>' +
-'<div class="bar"><input type="search" id="q" placeholder="Buscar cliente, RUC, producto o número"><button class="chip" id="recargar">Actualizar</button></div>' +
-'<div id="lista"></div></div>' +
-'<script>' +
-'var EST={pendiente:"Pendiente",proceso:"En proceso",atendido:"Atendido"};var datos=[],filtro="pendiente";' +
-'function esc(v){return String(v==null?"":v).replace(/[&<>"\']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","\'":"&#39;"}[c]})}' +
-'function fecha(ms){return ms?new Date(ms).toLocaleString("es",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}' +
-'function cargar(){document.getElementById("upd").textContent="Actualizando…";google.script.run.withSuccessHandler(function(d){datos=d;pintar();document.getElementById("upd").textContent="Actualizado "+new Date().toLocaleTimeString("es",{hour:"2-digit",minute:"2-digit"})+". Se actualiza solo cada minuto."}).withFailureHandler(function(e){document.getElementById("upd").innerHTML="<span class=err>No se pudo cargar: "+esc(e.message)+"</span>"}).obtenerPedidos()}' +
-'function pintar(){var q=document.getElementById("q").value.trim().toLowerCase();' +
-'var cuenta=function(k){return datos.filter(function(o){return o.estado===k}).length};' +
-'var f=[["pendiente","Pendientes"],["proceso","En proceso"],["atendido","Atendidos"],["todos","Todos"]];' +
-'document.getElementById("filtros").innerHTML=f.map(function(x){return "<button class=chip data-f=\\""+x[0]+"\\" aria-pressed=\\""+(filtro===x[0])+"\\">"+x[1]+" <b>"+(x[0]==="todos"?datos.length:cuenta(x[0]))+"</b></button>"}).join("");' +
-'var vis=datos.filter(function(o){return (filtro==="todos"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.nombre,o.productos,o.ciudad,o.cliente,o.ruc,o.razon].join(" ").toLowerCase().indexOf(q)>=0)});' +
-'document.getElementById("lista").innerHTML=vis.length?vis.map(function(o){var items=o.productos.split(" | ").map(function(p){return "<li>"+esc(p)+"</li>"}).join("");' +
-'var acts=Object.keys(EST).filter(function(k){return k!==o.estado}).map(function(k){return "<button data-fila=\\""+o.fila+"\\" data-pedido=\\""+esc(o.pedido)+"\\" data-st=\\""+k+"\\">Marcar "+EST[k].toLowerCase()+"</button>"}).join("");' +
-'return "<article class=\\"order "+esc(o.estado)+"\\"><div class=top><div><span class=who>"+esc(o.negocio)+"</span> · "+esc(o.tipo)+"</div><span class=\\"pill "+esc(o.estado)+"\\">"+esc(EST[o.estado]||o.estado)+"</span></div>"+' +
-'"<div class=meta><span class=code>"+esc(o.pedido)+"</span><span>"+fecha(o.recibido)+"</span>"+(o.entrega?"<span>Entrega: "+esc(o.entrega)+"</span>":"")+"</div>"+' +
-'"<div class=meta><span>"+esc(o.nombre)+"</span>"+(o.telefono?"<span>"+esc(o.telefono)+"</span>":"")+"<span>"+esc([o.direccion,o.ciudad].filter(Boolean).join(", "))+"</span></div>"+' +
-'(o.cliente||o.ruc?"<div class=meta>"+(o.cliente?"<span class=code>"+esc(o.cliente)+"</span>":"")+(o.ruc?"<span>RUC "+esc(o.ruc)+"</span>":"")+(o.razon?"<span>"+esc(o.razon)+"</span>":"")+(o.correoFactura?"<span>"+esc(o.correoFactura)+"</span>":"")+(o.dirFactura?"<span>Factura: "+esc(o.dirFactura)+"</span>":"")+"</div>":"")+' +
-'"<ul>"+items+"</ul>"+(o.notas?"<div class=meta>Notas: "+esc(o.notas)+"</div>":"")+"<div class=acts>"+acts+"</div></article>"}).join("<div style=height:10px></div>"):"<div class=empty>"+(filtro==="pendiente"?"No hay pedidos pendientes.":"No hay pedidos en esta lista.")+"</div>"}' +
-'document.addEventListener("click",function(e){var c=e.target.closest(".chip[data-f]");if(c){filtro=c.getAttribute("data-f");pintar();return}' +
-'var b=e.target.closest("button[data-st]");if(b){b.disabled=true;var st=b.getAttribute("data-st"),fila=+b.getAttribute("data-fila"),ped=b.getAttribute("data-pedido");' +
-'google.script.run.withSuccessHandler(function(){datos.forEach(function(o){if(o.fila===fila)o.estado=st});pintar()}).withFailureHandler(function(err){b.disabled=false;document.getElementById("upd").innerHTML="<span class=err>"+esc(err.message)+"</span>"}).cambiarEstado(fila,ped,st)}});' +
-'document.getElementById("q").addEventListener("input",pintar);document.getElementById("recargar").onclick=cargar;' +
-'cargar();setInterval(cargar,60000);' +
-'</script></body></html>';
+/** Lista de clientes para el panel. */
+function obtenerClientes() {
+  exigirDuena_();
+  return leerClientes_().filas.filter(function (r) { return soloNumeros_(r[1]); }).map(function (r) {
+    return { codigo: String(r[0]), ruc: soloNumeros_(r[1]), razon: String(r[2]), dirFactura: String(r[3]), correo: String(r[4]),
+      telefono: String(r[5]), ciudad: String(r[6]), credito: String(r[9] || 'No'), dirEntrega: String(r[10] || '') };
+  });
+}
+
+/** Crea o edita un cliente desde el panel. */
+function guardarClientePanel(c) {
+  exigirDuena_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var fila = guardarCliente_(c, false);
+    return String(fila[0]);
+  } finally { lock.releaseLock(); }
+}
+
+var PANEL_HTML = "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\">\n<style>\n:root{--bg:#f3f5f8;--paper:#fff;--ink:#18222f;--muted:#5d6b7c;--line:#d8dee7;--accent:#1f4fd1;--accent-soft:#e6ecfb;--ok:#1d7a4a;--ok-soft:#e2f3ea;--warn:#a35c00;--warn-soft:#fdf0dc;--bad:#b42318}\n@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--paper:#171e28;--ink:#e7ecf3;--muted:#97a3b3;--line:#2a3442;--accent:#7aa2ff;--accent-soft:#1c2a47;--ok:#5fd19a;--ok-soft:#173528;--warn:#f2b156;--warn-soft:#3a2a12;--bad:#ff8a80;color-scheme:dark}}\n*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif}\n[hidden]{display:none!important}\n.wrap{max-width:780px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:14px}\nh1{margin:0;font-size:1.6rem}h2{margin:0;font-size:1.1rem}.sub{margin:0;color:var(--muted);font-size:.9rem}\n.tabs{display:flex;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:4px}\n.tabs button{flex:1;border:0;background:none;padding:10px 8px;border-radius:9px;font:600 .95rem system-ui,sans-serif;color:var(--muted);cursor:pointer}\n.tabs button[aria-selected=true]{background:var(--accent-soft);color:var(--accent)}\n.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}\n.chip{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:7px 13px;font:inherit;font-size:.88rem;cursor:pointer}\n.chip[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}\ninput,select{font:inherit;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);width:100%;min-width:0}\ninput[type=search]{flex:1;min-width:160px;width:auto}\n.btn{border:0;border-radius:10px;padding:10px 16px;font:600 .95rem system-ui,sans-serif;cursor:pointer;background:var(--accent);color:#fff}\n@media (prefers-color-scheme:dark){.btn{color:#0f141b}}\n.btn.sec{background:none;color:var(--accent);border:1px solid var(--accent)}\n.card,.order,.cli{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}\n.order{border-left:5px solid var(--warn)}.order.proceso{border-left-color:var(--accent)}.order.atendido{border-left-color:var(--ok);opacity:.85}\n.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}.who{font-weight:600}\n.meta{color:var(--muted);font-size:.86rem;display:flex;flex-wrap:wrap;gap:2px 14px}.code{font-family:ui-monospace,Menlo,monospace}\n.pill{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}\n.pill.proceso{background:var(--accent-soft);color:var(--accent)}.pill.atendido,.pill.cr{background:var(--ok-soft);color:var(--ok)}.pill.nocr{background:var(--bg);color:var(--muted)}\n.pend{color:var(--warn);font-weight:600}\nul{margin:0;padding-left:18px}.acts{display:flex;flex-wrap:wrap;gap:6px}\n.acts button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;font-size:.85rem;cursor:pointer}\n.list{display:flex;flex-direction:column;gap:10px}\n.empty{color:var(--muted);text-align:center;padding:28px 12px;border:1px dashed var(--line);border-radius:12px}\n.err{color:var(--bad)}.okmsg{color:var(--ok)}\n.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:560px){.grid{grid-template-columns:1fr}}\nlabel{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.85rem}\n</style></head><body><div class=\"wrap\">\n<div><h1>Panel de pedidos</h1><p class=\"sub\" id=\"upd\">Cargando…</p></div>\n<nav class=\"tabs\"><button id=\"t-ped\" aria-selected=\"true\">Pedidos</button><button id=\"t-cli\" aria-selected=\"false\">Clientes</button></nav>\n\n<section id=\"v-ped\">\n  <div class=\"bar\" id=\"filtros\" style=\"margin-bottom:10px\"></div>\n  <div class=\"bar\" style=\"margin-bottom:12px\"><input type=\"search\" id=\"q\" placeholder=\"Buscar cliente, RUC, producto o número\"><button class=\"chip\" id=\"recargar\">Actualizar</button></div>\n  <div class=\"list\" id=\"lista\"></div>\n</section>\n\n<section id=\"v-cli\" hidden>\n  <div class=\"bar\" style=\"margin-bottom:12px\"><input type=\"search\" id=\"qc\" placeholder=\"Buscar por RUC, código o razón social\"><button class=\"btn\" id=\"nuevo-cli\">+ Nuevo cliente</button></div>\n  <form class=\"card\" id=\"f-cli\" hidden style=\"margin-bottom:12px\">\n    <h2 id=\"f-titulo\">Nuevo cliente</h2>\n    <div class=\"grid\">\n      <label>RUC o cédula<input id=\"c-ruc\" inputmode=\"numeric\" maxlength=\"13\" required></label>\n      <label>Razón social<input id=\"c-razon\" required></label>\n      <label>Teléfono / WhatsApp<input id=\"c-tel\" type=\"tel\"></label>\n      <label>Ciudad<input id=\"c-ciudad\"></label>\n      <label>Dirección de entrega<input id=\"c-entrega\"></label>\n      <label>Correo para la factura electrónica<input id=\"c-correo\" type=\"email\"></label>\n      <label>Dirección de facturación<input id=\"c-dirfac\"></label>\n      <label>Crédito autorizado<select id=\"c-credito\"><option>No</option><option>8 días</option><option>15 días</option><option>30 días</option></select></label>\n    </div>\n    <p class=\"sub\" id=\"f-msg\"></p>\n    <div class=\"bar\"><button class=\"btn\" type=\"submit\" id=\"c-guardar\">Guardar cliente</button><button class=\"btn sec\" type=\"button\" id=\"c-cancelar\">Cancelar</button></div>\n  </form>\n  <div class=\"list\" id=\"lista-cli\"></div>\n</section>\n</div>\n<script>\nvar EST={pendiente:\"Pendiente\",proceso:\"En proceso\",atendido:\"Atendido\"};var datos=[],clientes=[],filtro=\"pendiente\";\nfunction $(s){return document.querySelector(s)}\nfunction esc(v){return String(v==null?\"\":v).replace(/[&<>\"']/g,function(c){return{\"&\":\"&amp;\",\"<\":\"&lt;\",\">\":\"&gt;\",'\"':\"&quot;\",\"'\":\"&#39;\"}[c]})}\nfunction fecha(ms){return ms?new Date(ms).toLocaleString(\"es\",{day:\"numeric\",month:\"short\",hour:\"2-digit\",minute:\"2-digit\"}):\"\"}\nfunction estado(t,cls){$(\"#upd\").innerHTML=cls?\"<span class=\"+cls+\">\"+esc(t)+\"</span>\":esc(t)}\nfunction vista(v){$(\"#t-ped\").setAttribute(\"aria-selected\",v===\"ped\");$(\"#t-cli\").setAttribute(\"aria-selected\",v===\"cli\");$(\"#v-ped\").hidden=v!==\"ped\";$(\"#v-cli\").hidden=v!==\"cli\";if(v===\"cli\")cargarClientes()}\n$(\"#t-ped\").onclick=function(){vista(\"ped\")};$(\"#t-cli\").onclick=function(){vista(\"cli\")};\n\n/* ---------- Pedidos ---------- */\nfunction cargar(){estado(\"Actualizando…\");google.script.run.withSuccessHandler(function(d){datos=d;pintar();estado(\"Actualizado \"+new Date().toLocaleTimeString(\"es\",{hour:\"2-digit\",minute:\"2-digit\"})+\". Se actualiza solo cada minuto.\")}).withFailureHandler(function(e){estado(\"No se pudo cargar: \"+e.message,\"err\")}).obtenerPedidos()}\nfunction pintar(){var q=$(\"#q\").value.trim().toLowerCase();\n var cuenta=function(k){return datos.filter(function(o){return o.estado===k}).length};\n var f=[[\"pendiente\",\"Pendientes\"],[\"proceso\",\"En proceso\"],[\"atendido\",\"Atendidos\"],[\"todos\",\"Todos\"]];\n $(\"#filtros\").innerHTML=f.map(function(x){return '<button class=\"chip\" data-f=\"'+x[0]+'\" aria-pressed=\"'+(filtro===x[0])+'\">'+x[1]+' <b>'+(x[0]===\"todos\"?datos.length:cuenta(x[0]))+'</b></button>'}).join(\"\");\n var vis=datos.filter(function(o){return (filtro===\"todos\"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.nombre,o.productos,o.ciudad,o.cliente,o.ruc,o.razon].join(\" \").toLowerCase().indexOf(q)>=0)});\n $(\"#lista\").innerHTML=vis.length?vis.map(function(o){\n  var items=o.productos.split(\" | \").map(function(p){return \"<li>\"+esc(p)+\"</li>\"}).join(\"\");\n  var acts=Object.keys(EST).filter(function(k){return k!==o.estado}).map(function(k){return '<button data-fila=\"'+o.fila+'\" data-pedido=\"'+esc(o.pedido)+'\" data-st=\"'+k+'\">Marcar '+EST[k].toLowerCase()+'</button>'}).join(\"\");\n  var notas=esc(o.notas).replace(/\\(PENDIENTE DE CONFIRMAR\\)/g,'<span class=\"pend\">(PENDIENTE DE CONFIRMAR)</span>');\n  return '<article class=\"order '+esc(o.estado)+'\"><div class=\"top\"><div><span class=\"who\">'+esc(o.razon||o.negocio)+'</span> · '+esc(o.tipo)+'</div><span class=\"pill '+esc(o.estado)+'\">'+esc(EST[o.estado]||o.estado)+'</span></div>'+\n  '<div class=\"meta\"><span class=\"code\">'+esc(o.pedido)+'</span><span>'+fecha(o.recibido)+'</span>'+(o.cliente?'<span class=\"code\">'+esc(o.cliente)+'</span>':'')+(o.ruc?'<span>RUC '+esc(o.ruc)+'</span>':'')+'</div>'+\n  '<div class=\"meta\">'+(o.telefono?'<span>'+esc(o.telefono)+'</span>':'')+'<span>'+esc([o.direccion,o.ciudad].filter(Boolean).join(\", \"))+'</span>'+(o.correoFactura?'<span>'+esc(o.correoFactura)+'</span>':'')+'</div>'+\n  '<ul>'+items+'</ul>'+(o.notas?'<div class=\"meta\">'+notas+'</div>':'')+'<div class=\"acts\">'+acts+'</div></article>'}).join(\"\"):'<div class=\"empty\">'+(filtro===\"pendiente\"?\"No hay pedidos pendientes.\":\"No hay pedidos en esta lista.\")+'</div>'}\ndocument.addEventListener(\"click\",function(e){var c=e.target.closest(\".chip[data-f]\");if(c){filtro=c.getAttribute(\"data-f\");pintar();return}\n var b=e.target.closest(\"button[data-st]\");if(b){b.disabled=true;var st=b.getAttribute(\"data-st\"),fila=+b.getAttribute(\"data-fila\"),ped=b.getAttribute(\"data-pedido\");\n  google.script.run.withSuccessHandler(function(){datos.forEach(function(o){if(o.fila===fila)o.estado=st});pintar()}).withFailureHandler(function(err){b.disabled=false;estado(err.message,\"err\")}).cambiarEstado(fila,ped,st)}\n var ed=e.target.closest(\"button[data-edit]\");if(ed){var cl=clientes.filter(function(x){return x.ruc===ed.getAttribute(\"data-edit\")})[0];if(cl)abrirForm(cl)}});\n$(\"#q\").addEventListener(\"input\",pintar);$(\"#recargar\").onclick=cargar;\n\n/* ---------- Clientes ---------- */\nfunction cargarClientes(){$(\"#lista-cli\").innerHTML='<div class=\"empty\">Cargando clientes…</div>';\n google.script.run.withSuccessHandler(function(c){clientes=c;pintarClientes()}).withFailureHandler(function(e){$(\"#lista-cli\").innerHTML='<div class=\"empty err\">'+esc(e.message)+'</div>'}).obtenerClientes()}\nfunction pintarClientes(){var q=$(\"#qc\").value.trim().toLowerCase();\n var vis=clientes.filter(function(c){return !q||[c.codigo,c.ruc,c.razon,c.ciudad].join(\" \").toLowerCase().indexOf(q)>=0}).sort(function(a,b){return a.codigo<b.codigo?1:-1});\n $(\"#lista-cli\").innerHTML=vis.length?vis.map(function(c){var cr=c.credito&&c.credito!==\"No\";\n  return '<article class=\"cli\"><div class=\"top\"><div><span class=\"code\">'+esc(c.codigo)+'</span> · <span class=\"who\">'+esc(c.razon||\"(sin razón social)\")+'</span></div><span class=\"pill '+(cr?\"cr\":\"nocr\")+'\">'+(cr?\"Crédito \"+esc(c.credito):\"Sin crédito\")+'</span></div>'+\n  '<div class=\"meta\"><span>RUC '+esc(c.ruc)+'</span>'+(c.telefono?'<span>'+esc(c.telefono)+'</span>':'')+(c.ciudad?'<span>'+esc(c.ciudad)+'</span>':'')+(c.correo?'<span>'+esc(c.correo)+'</span>':'')+'</div>'+\n  '<div class=\"meta\">'+(c.dirEntrega?'<span>Entrega: '+esc(c.dirEntrega)+'</span>':'')+(c.dirFactura?'<span>Factura: '+esc(c.dirFactura)+'</span>':'')+'</div>'+\n  '<div class=\"acts\"><button data-edit=\"'+esc(c.ruc)+'\">Editar</button></div></article>'}).join(\"\"):'<div class=\"empty\">'+(q?\"Ningún cliente coincide.\":\"Todavía no hay clientes. Presiona “+ Nuevo cliente” para agregar el primero.\")+'</div>'}\n$(\"#qc\").addEventListener(\"input\",pintarClientes);\nvar campos={ruc:\"#c-ruc\",razon:\"#c-razon\",telefono:\"#c-tel\",ciudad:\"#c-ciudad\",dirEntrega:\"#c-entrega\",correo:\"#c-correo\",dirFactura:\"#c-dirfac\",credito:\"#c-credito\"};\nfunction abrirForm(c){c=c||{};Object.keys(campos).forEach(function(k){$(campos[k]).value=c[k]||(k===\"credito\"?\"No\":\"\")});\n $(\"#c-ruc\").readOnly=!!c.ruc;$(\"#f-titulo\").textContent=c.codigo?\"Editar cliente \"+c.codigo:\"Nuevo cliente\";$(\"#f-msg\").textContent=\"\";$(\"#f-cli\").hidden=false;$(\"#c-razon\").focus();window.scrollTo(0,$(\"#f-cli\").offsetTop-10)}\n$(\"#nuevo-cli\").onclick=function(){abrirForm(null);$(\"#c-ruc\").focus()};\n$(\"#c-cancelar\").onclick=function(){$(\"#f-cli\").hidden=true};\n$(\"#f-cli\").addEventListener(\"submit\",function(e){e.preventDefault();var c={};Object.keys(campos).forEach(function(k){c[k]=$(campos[k]).value.trim()});\n var n=c.ruc.replace(/\\D/g,\"\").length;if(n!==10&&n!==13){$(\"#f-msg\").innerHTML='<span class=\"err\">El RUC debe tener 13 números o la cédula 10.</span>';return}\n if(!c.razon){$(\"#f-msg\").innerHTML='<span class=\"err\">Escribe la razón social.</span>';return}\n var b=$(\"#c-guardar\");b.disabled=true;$(\"#f-msg\").textContent=\"Guardando…\";\n google.script.run.withSuccessHandler(function(cod){b.disabled=false;$(\"#f-msg\").innerHTML='<span class=\"okmsg\">Guardado como '+esc(cod)+'.</span>';setTimeout(function(){$(\"#f-cli\").hidden=true},1200);cargarClientes()})\n  .withFailureHandler(function(err){b.disabled=false;$(\"#f-msg\").innerHTML='<span class=\"err\">'+esc(err.message)+'</span>'}).guardarClientePanel(c)});\n\ncargar();setInterval(function(){if(!$(\"#v-ped\").hidden)cargar()},60000);\n</script></body></html>\n";
