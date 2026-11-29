@@ -7,7 +7,7 @@
  */
 var HOJA = 'Pedidos';
 var COLUMNAS = ['Recibido', 'Pedido', 'Estado', 'Código cliente', 'RUC / Cédula', 'Razón social', 'Tipo', 'Teléfono', 'Ciudad',
-  'Dirección entrega', 'Productos', 'Forma de pago y notas', 'Correo factura', 'Dirección factura'];
+  'Dirección entrega', 'Productos', 'Forma de pago y notas', 'Correo factura'];
 var C = {}; COLUMNAS.forEach(function (n, i) { C[n] = i + 1; });   // número de columna por nombre
 // Nombres de la versión anterior de la hoja, para pasar los pedidos viejos al nuevo orden
 var NOMBRES_VIEJOS = { 'Negocio': 'Razón social', 'Dirección': 'Dirección entrega', 'Notas': 'Forma de pago y notas' };
@@ -50,6 +50,7 @@ function reordenarPedidos_(sh, enc) {
   if (nuevas.length) sh.getRange(2, 1, nuevas.length, COLUMNAS.length).setValues(nuevas);
   if (sh.getMaxColumns() > COLUMNAS.length) sh.deleteColumns(COLUMNAS.length + 1, sh.getMaxColumns() - COLUMNAS.length);
   sh.setFrozenRows(1);
+  try { hojaClientes_().hideColumns(4); } catch (e) {}   // Dirección factura ya no se usa
   // Borra la hoja vacía que Google crea al inicio ("Hoja 1"), si no tiene nada
   var ss = sh.getParent();
   ['Hoja 1', 'Hoja1', 'Sheet1'].forEach(function (nom) {
@@ -183,7 +184,7 @@ function doPost(e) {
       sh.appendRow([
         new Date(), txt_(d['Pedido'], 20), 'pendiente', cliente, ruc, txt_(d['Razón social'] || d['Negocio'], 200), txt_(d['Tipo'], 20),
         txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 250), txt_(d['Productos'], 5000),
-        txt_(d['Notas'], 1000), txt_(d['Correo factura'], 120), txt_(d['Dirección factura'], 250)
+        txt_(d['Notas'], 1000), txt_(d['Correo factura'], 120)
       ]);
     } finally { lock.releaseLock(); }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, cliente: cliente })).setMimeType(ContentService.MimeType.JSON);
@@ -245,7 +246,7 @@ function obtenerPedidos() {
       pedido: String(r[1]), estado: String(r[2] || 'pendiente'), cliente: String(r[3] || ''), ruc: String(r[4] || ''),
       razon: String(r[5] || ''), negocio: String(r[5] || ''), tipo: String(r[6] || ''), telefono: String(r[7] || ''), ciudad: String(r[8] || ''),
       direccion: String(r[9] || ''), productos: String(r[10] || ''), notas: String(r[11] || ''),
-      correoFactura: String(r[12] || ''), dirFactura: String(r[13] || '')
+      correoFactura: String(r[12] || '')
     };
   }).reverse();
 }

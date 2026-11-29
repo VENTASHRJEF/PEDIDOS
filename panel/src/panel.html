@@ -53,7 +53,6 @@ label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.85re
       <label>Ciudad<input id="c-ciudad"></label>
       <label>Dirección de entrega<input id="c-entrega"></label>
       <label>Correo para la factura electrónica<input id="c-correo" type="email"></label>
-      <label>Dirección de facturación<input id="c-dirfac"></label>
       <label>Crédito autorizado<select id="c-credito"><option>No</option><option>8 días</option><option>15 días</option><option>30 días</option></select></label>
     </div>
     <p class="sub" id="f-msg"></p>
@@ -105,10 +104,10 @@ function pintarClientes(){var q=$("#qc").value.trim().toLowerCase();
  $("#lista-cli").innerHTML=vis.length?vis.map(function(c){var cr=c.credito&&c.credito!=="No";
   return '<article class="cli"><div class="top"><div><span class="code">'+esc(c.codigo)+'</span> · <span class="who">'+esc(c.razon||"(sin razón social)")+'</span></div><span class="pill '+(cr?"cr":"nocr")+'">'+(cr?"Crédito "+esc(c.credito):"Sin crédito")+'</span></div>'+
   '<div class="meta"><span>RUC '+esc(c.ruc)+'</span>'+(c.telefono?'<span>'+esc(c.telefono)+'</span>':'')+(c.ciudad?'<span>'+esc(c.ciudad)+'</span>':'')+(c.correo?'<span>'+esc(c.correo)+'</span>':'')+'</div>'+
-  '<div class="meta">'+(c.dirEntrega?'<span>Entrega: '+esc(c.dirEntrega)+'</span>':'')+(c.dirFactura?'<span>Factura: '+esc(c.dirFactura)+'</span>':'')+'</div>'+
+  '<div class="meta">'+(c.dirEntrega?'<span>Entrega: '+esc(c.dirEntrega)+'</span>':'')+'</div>'+
   '<div class="acts"><button data-edit="'+esc(c.ruc)+'">Editar</button></div></article>'}).join(""):'<div class="empty">'+(q?"Ningún cliente coincide.":"Todavía no hay clientes. Presiona “+ Nuevo cliente” para agregar el primero.")+'</div>'}
 $("#qc").addEventListener("input",pintarClientes);
-var campos={ruc:"#c-ruc",razon:"#c-razon",telefono:"#c-tel",ciudad:"#c-ciudad",dirEntrega:"#c-entrega",correo:"#c-correo",dirFactura:"#c-dirfac",credito:"#c-credito"};
+var campos={ruc:"#c-ruc",razon:"#c-razon",telefono:"#c-tel",ciudad:"#c-ciudad",dirEntrega:"#c-entrega",correo:"#c-correo",credito:"#c-credito"};
 function abrirForm(c){c=c||{};Object.keys(campos).forEach(function(k){$(campos[k]).value=c[k]||(k==="credito"?"No":"")});
  $("#c-ruc").readOnly=!!c.ruc;$("#f-titulo").textContent=c.codigo?"Editar cliente "+c.codigo:"Nuevo cliente";$("#f-msg").textContent="";$("#f-cli").hidden=false;$("#c-razon").focus();window.scrollTo(0,$("#f-cli").offsetTop-10)}
 $("#nuevo-cli").onclick=function(){abrirForm(null);$("#c-ruc").focus()};
