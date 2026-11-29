@@ -126,6 +126,7 @@ document.addEventListener("input",e=>{if(e.target.closest("#lines"))refreshTotal
 document.addEventListener("click",e=>{if(e.target.closest("#lines .x"))setTimeout(refreshTotal)});
 
 const CORREO="ventas@corporacionhrjef.org";
+const WEB3_KEY=""; // clave de Web3Forms; si está vacía se usa FormSubmit
 const $=s=>document.querySelector(s);
 let lineN=0;
 function addLine(){const i=++lineN,el=document.createElement("div");el.className="line";
@@ -157,17 +158,19 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
   $("#negocio").value="";$("#notas").value="";$("#entrega").value=""};
  let r=null,j={};
- try{r=await fetch("https://formsubmit.co/ajax/"+CORREO,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(datos)});j=await r.json().catch(()=>({}))}catch(err){r=null}
+ const W3={access_key:WEB3_KEY,subject:datos._subject,from_name:"Pedidos web",...Object.fromEntries(Object.entries(datos).filter(([k])=>!k.startsWith("_")))};
+ const URL_AJAX=WEB3_KEY?"https://api.web3forms.com/submit":"https://formsubmit.co/ajax/"+CORREO;
+ try{r=await fetch(URL_AJAX,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(WEB3_KEY?W3:datos)});j=await r.json().catch(()=>({}))}catch(err){r=null}
  const ok=r&&r.ok&&String(j.success)!=="false";
  const texto=String(j.message||"");
  if(ok){msg(`¡Listo! Pedido ${codigo} enviado. Guarda este número por si necesitas consultarlo.`,"ok");limpiar()}
- else if(/activ/i.test(texto)){msg("Este formulario todavía no está activado. Revisa el correo "+CORREO+" (también Spam), presiona “Activate FormSubmit” y vuelve a enviar este pedido.","warn")}
+ else if(!WEB3_KEY&&/activ/i.test(texto)){msg("Este formulario todavía no está activado. Revisa el correo "+CORREO+" (también Spam), presiona “Activate FormSubmit” y vuelve a enviar este pedido.","warn")}
  else{
   // Plan B: envío normal de formulario (no depende de que el navegador permita la conexión directa)
   try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
-  const f=document.createElement("form");f.method="POST";f.action="https://formsubmit.co/"+CORREO;f.style.display="none";
+  const f=document.createElement("form");f.method="POST";f.action=WEB3_KEY?"https://api.web3forms.com/submit":"https://formsubmit.co/"+CORREO;f.style.display="none";
   const back=location.href.split("?")[0].split("#")[0]+"?enviado="+encodeURIComponent(codigo);
-  Object.entries({...datos,_next:back}).forEach(([k,v])=>{const i=document.createElement("input");i.type="hidden";i.name=k;i.value=v;f.append(i)});
+  Object.entries(WEB3_KEY?{...W3,redirect:back}:{...datos,_next:back}).forEach(([k,v])=>{const i=document.createElement("input");i.type="hidden";i.name=k;i.value=v;f.append(i)});
   document.body.append(f);f.submit();return;
  }
  b.disabled=false;b.textContent="Enviar pedido"});
