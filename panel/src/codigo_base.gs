@@ -222,8 +222,8 @@ function enviarCopiaCliente_(d, cliente) {
     prods.map(function (x) { return '  • ' + x; }).join('\n') + '\n\n' +
     'Forma de pago: ' + (d['Forma de pago'] || '') + '\n' + (d['Vendedor'] ? 'Vendedor: ' + d['Vendedor'] + '\n' : '') +
     (cliente ? 'Tu código de cliente: ' + cliente + '\n' : '') +
-    '\nTe contactaremos pronto para coordinar la entrega.\nGracias por tu compra.\n\nCorporación HRJEF\n' + CORREO_VENTAS;
-  MailApp.sendEmail({ to: para, subject: 'Tu pedido ' + d['Pedido'] + ' - Corporación HRJEF', body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+    '\nTiempo de entrega: tu pedido será entregado en un plazo de 3 días.\nSi tienes alguna duda, responde a este correo.\n\nGracias por tu compra.\nCorporación HRJEF - Tú lo pides, nosotros te lo llevamos\n' + CORREO_VENTAS;
+  MailApp.sendEmail({ to: para, subject: 'Confirmación de tu pedido ' + d['Pedido'] + ' - Corporación HRJEF', body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
 }
 
 /** Aviso automático a tu WhatsApp con CallMeBot (gratis). La clave se guarda con el menú Pedidos → Configurar aviso de WhatsApp. */

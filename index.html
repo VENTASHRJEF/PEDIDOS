@@ -274,7 +274,7 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  try{r=await fetch(URL_AJAX,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(WEB3_KEY?W3:datos)});j=await r.json().catch(()=>({}))}catch(err){r=null}
  const ok=r&&r.ok&&String(j.success)!=="false";
  const texto=String(j.message||"");
- if(ok){msg(`¡Listo! Pedido ${codigo} enviado.`+(cliente?` Tu código de cliente es ${cliente}.`:"")+" Te enviamos una copia a tu correo.","ok");
+ if(ok){msg(`¡Listo! Pedido ${codigo} enviado.`+(cliente?` Tu código de cliente es ${cliente}.`:"")+" Te enviamos la confirmación a tu correo. Tiempo de entrega: 3 días.","ok");
   if(WHATSAPP){const a=document.createElement("a");a.className="wa";a.target="_blank";a.rel="noopener";
    a.href="https://wa.me/"+WHATSAPP.replace(/\D/g,"")+"?text="+encodeURIComponent(`Hola, acabo de enviar el pedido ${codigo}`+(negocio?` de ${negocio}`:"")+".");
    a.textContent="Avisar por WhatsApp";$("#form-msg").append(document.createElement("br"),a)}
