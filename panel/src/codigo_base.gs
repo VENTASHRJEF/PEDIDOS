@@ -6,8 +6,11 @@
  * (Archivo generado: el panel se edita en panel/src/panel.html)
  */
 var HOJA = 'Pedidos';
-var COLUMNAS = ['Recibido', 'Pedido', 'Tipo', 'Nombre', 'Negocio', 'Teléfono', 'Ciudad', 'Dirección', 'Entrega', 'Productos', 'Notas', 'Estado',
-  'Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura'];
+var COLUMNAS = ['Recibido', 'Pedido', 'Estado', 'Código cliente', 'RUC / Cédula', 'Razón social', 'Tipo', 'Teléfono', 'Ciudad',
+  'Dirección entrega', 'Productos', 'Forma de pago y notas', 'Correo factura', 'Dirección factura'];
+var C = {}; COLUMNAS.forEach(function (n, i) { C[n] = i + 1; });   // número de columna por nombre
+// Nombres de la versión anterior de la hoja, para pasar los pedidos viejos al nuevo orden
+var NOMBRES_VIEJOS = { 'Negocio': 'Razón social', 'Dirección': 'Dirección entrega', 'Notas': 'Forma de pago y notas' };
 var ESTADOS = ['pendiente', 'proceso', 'atendido'];
 var HOJA_CLIENTES = 'Clientes';
 // Columnas de Clientes: A Código, B RUC, C Razón social, D Dir. factura, E Correo, F Teléfono, G Ciudad, H Creado, I Último pedido, J Crédito, K Dir. entrega
@@ -22,10 +25,37 @@ function hoja_() {
     sh.appendRow(COLUMNAS);
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, COLUMNAS.length).setFontWeight('bold');
-  } else if (sh.getLastColumn() < COLUMNAS.length) {
-    sh.getRange(1, 1, 1, COLUMNAS.length).setValues([COLUMNAS]).setFontWeight('bold');
+  } else {
+    var enc = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(String);
+    if (enc.join('|') !== COLUMNAS.join('|')) reordenarPedidos_(sh, enc);
   }
   return sh;
+}
+
+/** Pasa la hoja Pedidos al nuevo orden de columnas y quita las que ya no se usan (Nombre, Entrega). */
+function reordenarPedidos_(sh, enc) {
+  var n = sh.getLastRow();
+  var viejas = n > 1 ? sh.getRange(2, 1, n - 1, enc.length).getValues() : [];
+  var nuevas = viejas.map(function (r) {
+    var fila = COLUMNAS.map(function () { return ''; });
+    enc.forEach(function (nombre, k) {
+      var destino = C[nombre] ? nombre : NOMBRES_VIEJOS[nombre];
+      if (destino && C[destino] && r[k] !== '' && (fila[C[destino] - 1] === '' || nombre === destino)) fila[C[destino] - 1] = r[k];
+    });
+    return fila;
+  });
+  sh.clear();
+  sh.getRange(1, 1, 1, COLUMNAS.length).setValues([COLUMNAS]).setFontWeight('bold');
+  sh.getRange(1, C['RUC / Cédula'], Math.max(nuevas.length + 1, 2), 1).setNumberFormat('@');
+  if (nuevas.length) sh.getRange(2, 1, nuevas.length, COLUMNAS.length).setValues(nuevas);
+  if (sh.getMaxColumns() > COLUMNAS.length) sh.deleteColumns(COLUMNAS.length + 1, sh.getMaxColumns() - COLUMNAS.length);
+  sh.setFrozenRows(1);
+  // Borra la hoja vacía que Google crea al inicio ("Hoja 1"), si no tiene nada
+  var ss = sh.getParent();
+  ['Hoja 1', 'Hoja1', 'Sheet1'].forEach(function (nom) {
+    var h = ss.getSheetByName(nom);
+    if (h && h.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(h);
+  });
 }
 
 function hojaClientes_() {
@@ -67,10 +97,11 @@ function leerClientes_() {
   var n = sh.getLastRow();
   if (n < 2) return { sh: sh, filas: [] };
   var filas = sh.getRange(2, 1, n - 1, COL_CLIENTES.length).getValues();
-  var max = 0;
-  filas.forEach(function (r) { var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+  var max = PRIMER_CODIGO - 1;
+  filas.forEach(function (r) { max = Math.max(max, numeroCodigo_(r[0])); });
   filas.forEach(function (r, i) {
-    if (!String(r[0]).trim() && soloNumeros_(r[1])) {
+    // Sin código, o con un código de formato anterior (CLI-0001, HRJ-001): recibe uno nuevo HRJ0020…
+    if (soloNumeros_(r[1]) && !numeroCodigo_(r[0])) {
       max++;
       r[0] = formatoCodigo_(max);
       sh.getRange(i + 2, 1).setValue(r[0]);
@@ -79,8 +110,10 @@ function leerClientes_() {
   return { sh: sh, filas: filas };
 }
 
-/** Código de cliente: HRJ-001, HRJ-002… (sigue creciendo después de HRJ-999). */
-function formatoCodigo_(n) { var t = String(n); return 'HRJ-' + (t.length < 3 ? ('000' + t).slice(-3) : t); }
+/** Código de cliente: HRJ0020, HRJ0021… (los números empiezan en 20). */
+var PRIMER_CODIGO = 20;
+function formatoCodigo_(n) { var t = String(Math.max(n, PRIMER_CODIGO)); return 'HRJ' + (t.length < 4 ? ('0000' + t).slice(-4) : t); }
+function numeroCodigo_(c) { var m = String(c).match(/^HRJ(\d{4,})$/); return m ? +m[1] : 0; }
 
 function buscarFila_(datos, ruc) {
   for (var i = 0; i < datos.filas.length; i++) if (soloNumeros_(datos.filas[i][1]) === ruc) return i;
@@ -88,8 +121,8 @@ function buscarFila_(datos, ruc) {
 }
 
 function siguienteCodigo_(datos) {
-  var max = 0;
-  datos.filas.forEach(function (r) { var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+  var max = PRIMER_CODIGO - 1;
+  datos.filas.forEach(function (r) { max = Math.max(max, numeroCodigo_(r[0])); });
   return formatoCodigo_(max + 1);
 }
 
@@ -146,12 +179,11 @@ function doPost(e) {
         d['Notas'] = String(d['Notas'] || '').replace(pago, pago + ' (PENDIENTE DE CONFIRMAR)');
       }
       var sh = hoja_();
-      sh.getRange(sh.getLastRow() + 1, 14).setNumberFormat('@');
+      sh.getRange(sh.getLastRow() + 1, C['RUC / Cédula']).setNumberFormat('@');
       sh.appendRow([
-        new Date(), txt_(d['Pedido'], 20), txt_(d['Tipo'], 20), txt_(d['Nombre'], 120), txt_(d['Negocio'], 200),
-        txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 250), txt_(d['Fecha de entrega'], 20),
-        txt_(d['Productos'], 5000), txt_(d['Notas'], 1000), 'pendiente',
-        cliente, ruc, txt_(d['Razón social'], 200), txt_(d['Dirección factura'], 250), txt_(d['Correo factura'], 120)
+        new Date(), txt_(d['Pedido'], 20), 'pendiente', cliente, ruc, txt_(d['Razón social'] || d['Negocio'], 200), txt_(d['Tipo'], 20),
+        txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 250), txt_(d['Productos'], 5000),
+        txt_(d['Notas'], 1000), txt_(d['Correo factura'], 120), txt_(d['Dirección factura'], 250)
       ]);
     } finally { lock.releaseLock(); }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, cliente: cliente })).setMimeType(ContentService.MimeType.JSON);
@@ -210,10 +242,10 @@ function obtenerPedidos() {
     return {
       fila: i + 2,
       recibido: r[0] instanceof Date ? r[0].getTime() : null,
-      pedido: String(r[1]), tipo: String(r[2]), nombre: String(r[3]), negocio: String(r[4]), telefono: String(r[5]), ciudad: String(r[6]),
-      direccion: String(r[7]), entrega: r[8] instanceof Date ? Utilities.formatDate(r[8], Session.getScriptTimeZone(), 'dd/MM/yyyy') : String(r[8] || ''),
-      productos: String(r[9] || ''), notas: String(r[10] || ''), estado: String(r[11] || 'pendiente'),
-      cliente: String(r[12] || ''), ruc: String(r[13] || ''), razon: String(r[14] || ''), dirFactura: String(r[15] || ''), correoFactura: String(r[16] || '')
+      pedido: String(r[1]), estado: String(r[2] || 'pendiente'), cliente: String(r[3] || ''), ruc: String(r[4] || ''),
+      razon: String(r[5] || ''), negocio: String(r[5] || ''), tipo: String(r[6] || ''), telefono: String(r[7] || ''), ciudad: String(r[8] || ''),
+      direccion: String(r[9] || ''), productos: String(r[10] || ''), notas: String(r[11] || ''),
+      correoFactura: String(r[12] || ''), dirFactura: String(r[13] || '')
     };
   }).reverse();
 }
@@ -224,7 +256,7 @@ function cambiarEstado(fila, pedido, estado) {
   if (ESTADOS.indexOf(estado) < 0) throw new Error('Estado no válido');
   var sh = hoja_();
   if (String(sh.getRange(fila, 2).getValue()) !== String(pedido)) throw new Error('La lista cambió. Recarga el panel.');
-  sh.getRange(fila, 12).setValue(estado);
+  sh.getRange(fila, C['Estado']).setValue(estado);
   return true;
 }
 
@@ -246,4 +278,50 @@ function guardarClientePanel(c) {
     var fila = guardarCliente_(c, false);
     return String(fila[0]);
   } finally { lock.releaseLock(); }
+}
+
+/** Desde el panel: autoriza el crédito pedido en un pedido y lo guarda en el cliente para los próximos pedidos. */
+function autorizarCredito(fila, pedido, ruc, credito) {
+  exigirDuena_();
+  if (OPC_CREDITO.indexOf(credito) < 1) throw new Error('Crédito no válido');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    guardarCliente_({ ruc: ruc, credito: credito }, false);
+    var sh = hoja_();
+    if (String(sh.getRange(fila, 2).getValue()) === String(pedido)) {
+      var nota = String(sh.getRange(fila, C['Forma de pago y notas']).getValue());
+      sh.getRange(fila, C['Forma de pago y notas']).setValue(nota.replace(/\(PENDIENTE DE CONFIRMAR\)/g, '(CRÉDITO AUTORIZADO)'));
+    }
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
+/** Menú "Pedidos" en la hoja de Google, para autorizar crédito desde la pestaña Clientes. */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Pedidos')
+    .addItem('Autorizar crédito al cliente seleccionado', 'menuAutorizarCredito')
+    .addItem('Quitar crédito al cliente seleccionado', 'menuQuitarCredito')
+    .addToUi();
+}
+function menuAutorizarCredito() {
+  var ui = SpreadsheetApp.getUi();
+  var sh = SpreadsheetApp.getActiveSheet();
+  var fila = sh.getActiveRange() ? sh.getActiveRange().getRow() : 0;
+  if (sh.getName() !== HOJA_CLIENTES || fila < 2) { ui.alert('Ve a la pestaña Clientes y haz clic en la fila del cliente.'); return; }
+  var nombre = sh.getRange(fila, 1).getValue() + ' · ' + sh.getRange(fila, 3).getValue();
+  var r = ui.prompt('Autorizar crédito', nombre + '\n\n¿Cuántos días de crédito? Escribe 8, 15 o 30:', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var dias = String(r.getResponseText()).replace(/\D/g, '');
+  if (['8', '15', '30'].indexOf(dias) < 0) { ui.alert('Escribe solo 8, 15 o 30.'); return; }
+  sh.getRange(fila, 10).setValue(dias + ' días');
+  ui.alert('Listo: ' + nombre + ' tiene crédito de ' + dias + ' días. Desde su próximo pedido podrá elegirlo sin aviso.');
+}
+function menuQuitarCredito() {
+  var ui = SpreadsheetApp.getUi();
+  var sh = SpreadsheetApp.getActiveSheet();
+  var fila = sh.getActiveRange() ? sh.getActiveRange().getRow() : 0;
+  if (sh.getName() !== HOJA_CLIENTES || fila < 2) { ui.alert('Ve a la pestaña Clientes y haz clic en la fila del cliente.'); return; }
+  sh.getRange(fila, 10).setValue('No');
+  ui.alert('Listo: se quitó el crédito a ' + sh.getRange(fila, 1).getValue() + '.');
 }

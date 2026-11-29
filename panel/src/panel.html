@@ -23,7 +23,8 @@ input[type=search]{flex:1;min-width:160px;width:auto}
 .meta{color:var(--muted);font-size:.86rem;display:flex;flex-wrap:wrap;gap:2px 14px}.code{font-family:ui-monospace,Menlo,monospace}
 .pill{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}
 .pill.proceso{background:var(--accent-soft);color:var(--accent)}.pill.atendido,.pill.cr{background:var(--ok-soft);color:var(--ok)}.pill.nocr{background:var(--bg);color:var(--muted)}
-.pend{color:var(--warn);font-weight:600}
+.pend{color:var(--warn);font-weight:600}.okc{color:var(--ok);font-weight:600}
+.acts button.aut{background:var(--ok-soft);color:var(--ok);border-color:var(--ok);font-weight:600}
 ul{margin:0;padding-left:18px}.acts{display:flex;flex-wrap:wrap;gap:6px}
 .acts button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;font-size:.85rem;cursor:pointer}
 .list{display:flex;flex-direction:column;gap:10px}
@@ -76,11 +77,13 @@ function pintar(){var q=$("#q").value.trim().toLowerCase();
  var cuenta=function(k){return datos.filter(function(o){return o.estado===k}).length};
  var f=[["pendiente","Pendientes"],["proceso","En proceso"],["atendido","Atendidos"],["todos","Todos"]];
  $("#filtros").innerHTML=f.map(function(x){return '<button class="chip" data-f="'+x[0]+'" aria-pressed="'+(filtro===x[0])+'">'+x[1]+' <b>'+(x[0]==="todos"?datos.length:cuenta(x[0]))+'</b></button>'}).join("");
- var vis=datos.filter(function(o){return (filtro==="todos"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.nombre,o.productos,o.ciudad,o.cliente,o.ruc,o.razon].join(" ").toLowerCase().indexOf(q)>=0)});
+ var vis=datos.filter(function(o){return (filtro==="todos"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.productos,o.ciudad,o.cliente,o.ruc,o.razon].join(" ").toLowerCase().indexOf(q)>=0)});
  $("#lista").innerHTML=vis.length?vis.map(function(o){
   var items=o.productos.split(" | ").map(function(p){return "<li>"+esc(p)+"</li>"}).join("");
   var acts=Object.keys(EST).filter(function(k){return k!==o.estado}).map(function(k){return '<button data-fila="'+o.fila+'" data-pedido="'+esc(o.pedido)+'" data-st="'+k+'">Marcar '+EST[k].toLowerCase()+'</button>'}).join("");
-  var notas=esc(o.notas).replace(/\(PENDIENTE DE CONFIRMAR\)/g,'<span class="pend">(PENDIENTE DE CONFIRMAR)</span>');
+  var pc=o.notas.match(/Cr[eé]dito (\d+) d[ií]as \(PENDIENTE DE CONFIRMAR\)/);
+  if(pc&&o.ruc)acts='<button class="aut" data-aut="'+pc[1]+' días" data-fila="'+o.fila+'" data-pedido="'+esc(o.pedido)+'" data-ruc="'+esc(o.ruc)+'">✓ Autorizar crédito '+pc[1]+' días</button>'+acts;
+  var notas=esc(o.notas).replace(/\(PENDIENTE DE CONFIRMAR\)/g,'<span class="pend">(PENDIENTE DE CONFIRMAR)</span>').replace(/\(CRÉDITO AUTORIZADO\)/g,'<span class="okc">(CRÉDITO AUTORIZADO)</span>');
   return '<article class="order '+esc(o.estado)+'"><div class="top"><div><span class="who">'+esc(o.razon||o.negocio)+'</span> · '+esc(o.tipo)+'</div><span class="pill '+esc(o.estado)+'">'+esc(EST[o.estado]||o.estado)+'</span></div>'+
   '<div class="meta"><span class="code">'+esc(o.pedido)+'</span><span>'+fecha(o.recibido)+'</span>'+(o.cliente?'<span class="code">'+esc(o.cliente)+'</span>':'')+(o.ruc?'<span>RUC '+esc(o.ruc)+'</span>':'')+'</div>'+
   '<div class="meta">'+(o.telefono?'<span>'+esc(o.telefono)+'</span>':'')+'<span>'+esc([o.direccion,o.ciudad].filter(Boolean).join(", "))+'</span>'+(o.correoFactura?'<span>'+esc(o.correoFactura)+'</span>':'')+'</div>'+
@@ -88,6 +91,9 @@ function pintar(){var q=$("#q").value.trim().toLowerCase();
 document.addEventListener("click",function(e){var c=e.target.closest(".chip[data-f]");if(c){filtro=c.getAttribute("data-f");pintar();return}
  var b=e.target.closest("button[data-st]");if(b){b.disabled=true;var st=b.getAttribute("data-st"),fila=+b.getAttribute("data-fila"),ped=b.getAttribute("data-pedido");
   google.script.run.withSuccessHandler(function(){datos.forEach(function(o){if(o.fila===fila)o.estado=st});pintar()}).withFailureHandler(function(err){b.disabled=false;estado(err.message,"err")}).cambiarEstado(fila,ped,st)}
+ var au=e.target.closest("button[data-aut]");if(au){au.disabled=true;var cr=au.getAttribute("data-aut"),fa=+au.getAttribute("data-fila");
+  google.script.run.withSuccessHandler(function(){datos.forEach(function(o){if(o.fila===fa)o.notas=o.notas.replace(/\(PENDIENTE DE CONFIRMAR\)/g,"(CRÉDITO AUTORIZADO)")});pintar();estado("Crédito de "+cr+" autorizado. En sus próximos pedidos el cliente lo podrá elegir sin aviso.")})
+  .withFailureHandler(function(err){au.disabled=false;estado(err.message,"err")}).autorizarCredito(fa,au.getAttribute("data-pedido"),au.getAttribute("data-ruc"),cr);return}
  var ed=e.target.closest("button[data-edit]");if(ed){var cl=clientes.filter(function(x){return x.ruc===ed.getAttribute("data-edit")})[0];if(cl)abrirForm(cl)}});
 $("#q").addEventListener("input",pintar);$("#recargar").onclick=cargar;
 
