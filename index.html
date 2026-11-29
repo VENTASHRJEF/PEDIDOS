@@ -126,7 +126,7 @@ document.addEventListener("input",e=>{if(e.target.closest("#lines"))refreshTotal
 document.addEventListener("click",e=>{if(e.target.closest("#lines .x"))setTimeout(refreshTotal)});
 
 const CORREO="ventas@corporacionhrjef.org";
-const SHEET_URL=""; // dirección del panel privado (Google Apps Script)
+const SHEET_URL="https://script.google.com/macros/s/AKfycbw4E9t3HXelzcErf4ZcdTW2GrX4DrkOiaxRaNWAK9Whc-r-D5ISxns8bGECbg-lDVtd/exec"; // dirección del panel privado (Google Apps Script)
 const WEB3_KEY="9c0c71c7-c8ae-4e43-b9da-249ccd2be347"; // clave de Web3Forms; si está vacía se usa FormSubmit
 const $=s=>document.querySelector(s);
 let lineN=0;
