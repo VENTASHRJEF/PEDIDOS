@@ -157,7 +157,7 @@ function doPost(e) {
   }
 }
 
-/** Busca un cliente por RUC para la página pública (solo devuelve datos parciales). */
+/** Busca un cliente por RUC exacto para la página pública y devuelve sus datos para llenar el formulario. */
 function buscarCliente_(rucTexto) {
   var ruc = soloNumeros_(rucTexto);
   if (ruc.length !== 10 && ruc.length !== 13) return { encontrado: false };
@@ -166,8 +166,16 @@ function buscarCliente_(rucTexto) {
   if (i < 0) return { encontrado: false };
   var r = datos.filas[i];
   return { encontrado: true, cliente: String(r[0]), razon: String(r[2]), credito: diasCredito_(r[9]),
-    correo: ocultarCorreo_(String(r[4])), direccion: ocultarTexto_(String(r[3])),
-    entrega: ocultarTexto_(String(r[10] || '')), ciudad: String(r[6] || '') };
+    dirFactura: String(r[3] || ''), correo: String(r[4] || ''), telefono: String(r[5] || ''),
+    ciudad: String(r[6] || ''), entrega: String(r[10] || '') };
+}
+
+/** Sugerencias para la lista del campo RUC: hasta 8 clientes cuyo RUC empieza con lo escrito (mínimo 3 números). */
+function sugerirClientes_(texto) {
+  var q = soloNumeros_(texto);
+  if (q.length < 3) return [];
+  return leerClientes_().filas.filter(function (r) { return soloNumeros_(r[1]).indexOf(q) === 0; })
+    .slice(0, 8).map(function (r) { return { ruc: soloNumeros_(r[1]), razon: String(r[2]) }; });
 }
 function ocultarCorreo_(c) {
   var m = c.match(/^(.)[^@]*(@.+)$/);
@@ -177,6 +185,9 @@ function ocultarTexto_(t) { return t ? t.slice(0, 12) + (t.length > 12 ? '…' :
 
 /** Muestra el panel privado, o responde la búsqueda de cliente por RUC. */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.q) {
+    return ContentService.createTextOutput(JSON.stringify(sugerirClientes_(e.parameter.q))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (e && e.parameter && e.parameter.ruc) {
     Utilities.sleep(300);
     return ContentService.createTextOutput(JSON.stringify(buscarCliente_(e.parameter.ruc))).setMimeType(ContentService.MimeType.JSON);

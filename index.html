@@ -92,6 +92,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .ruc-row{display:flex;gap:8px;align-items:flex-end}.ruc-row label{flex:1}
 .ruc-row .btn{padding:10px 16px}
 .linkbtn{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:0}
+input[readonly]{background:var(--paper);color:var(--muted);border-style:dashed}
 </style>
 </head>
 <body>
@@ -100,7 +101,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 <form id="v-nuevo" class="card" novalidate>
     <h2>Nuevo pedido</h2>
     <div class="ruc-row">
-      <label>RUC o cédula <small>Si ya eres cliente, tus datos aparecen solos</small><input id="ruc" required inputmode="numeric" maxlength="13" placeholder="10 o 13 números" autocomplete="off"></label>
+      <label>RUC o cédula <small>Si ya eres cliente, tus datos aparecen solos</small><input id="ruc" required inputmode="numeric" maxlength="13" placeholder="10 o 13 números" autocomplete="off" list="ruc-lista"><datalist id="ruc-lista"></datalist></label>
       <button type="button" class="btn" id="buscar-ruc">Buscar</button>
     </div>
     <div id="cli-info" class="note ok" hidden></div>
@@ -153,6 +154,7 @@ document.addEventListener("click",e=>{if(e.target.closest("#lines .x"))setTimeou
 
 const CORREO="ventas@corporacionhrjef.org";
 const SHEET_URL="https://script.google.com/macros/s/AKfycbw4E9t3HXelzcErf4ZcdTW2GrX4DrkOiaxRaNWAK9Whc-r-D5ISxns8bGECbg-lDVtd/exec"; // dirección del panel privado (Google Apps Script)
+const MOSTRAR_LISTA_RUC=false; // true = al escribir 3+ números sale una lista de RUC y razón social de clientes
 const WEB3_KEY="9c0c71c7-c8ae-4e43-b9da-249ccd2be347"; // clave de Web3Forms; si está vacía se usa FormSubmit
 const $=s=>document.querySelector(s);
 let lineN=0;
@@ -171,6 +173,8 @@ function msg(t,c){const m=$("#form-msg");m.textContent=t;m.className="note "+c;m
 /* --- cliente existente o nuevo --- */
 let clienteExistente=null,rucBuscado="";
 function mostrarCampos(v){$("#fac-campos").hidden=!v}
+const CAMPOS_CLIENTE=["razon","telefono","ciudad","direccion","correofac","dirfac"];
+function bloquear(v){CAMPOS_CLIENTE.forEach(k=>$("#"+k).readOnly=v)}
 let diasAutorizados=0;
 function creditoPendiente(){const r=document.querySelector('input[name="pago"]:checked');const l=r&&r.closest(".credito");return !!l&&+l.dataset.dias>diasAutorizados}
 function mostrarCredito(dias){diasAutorizados=dias;$("#credito-nota").hidden=!creditoPendiente()}
@@ -186,18 +190,21 @@ async function buscarRuc(){
  if($("#ruc").value.replace(/\D/g,"")!==ruc)return;
  if(r&&r.encontrado){
   clienteExistente=r;info.className="note ok";mostrarCredito(+r.credito||0);
-  info.innerHTML="";const b=document.createElement("b");b.textContent=`Cliente ${r.cliente}`;info.append(b," · "+(r.razon||""));
-  const d=document.createElement("div");d.style.fontSize=".85rem";d.textContent=[r.entrega?"Entrega: "+r.entrega+(r.ciudad?", "+r.ciudad:""):"",r.correo?"Factura a: "+r.correo:""].filter(Boolean).join(" · ");info.append(d);
-  const lb=document.createElement("button");lb.type="button";lb.className="linkbtn";lb.textContent="¿Tus datos cambiaron? Actualizarlos";lb.onclick=()=>{mostrarCampos(true);lb.remove()};info.append(lb);
-  ["razon","telefono","ciudad","direccion","correofac","dirfac"].forEach(k=>$("#"+k).value="");mostrarCampos(false);
+  info.innerHTML="";const b=document.createElement("b");b.textContent=`Cliente ${r.cliente}`;info.append(b," · tus datos ya están registrados. ");
+  const lb=document.createElement("button");lb.type="button";lb.className="linkbtn";lb.textContent="Corregir mis datos";lb.onclick=()=>{bloquear(false);lb.remove()};info.append(lb);
+  const v={razon:r.razon,telefono:r.telefono,ciudad:r.ciudad,direccion:r.entrega,correofac:r.correo,dirfac:r.dirFactura};
+  Object.keys(v).forEach(k=>$("#"+k).value=v[k]||"");mostrarCampos(true);bloquear(true);
  }else{
-  clienteExistente=null;mostrarCredito(0);info.className="note warn";
+  clienteExistente=null;mostrarCredito(0);bloquear(false);CAMPOS_CLIENTE.forEach(k=>$("#"+k).value="");info.className="note warn";
   info.textContent=r?"Cliente nuevo: completa tus datos. Quedarán guardados y en tus próximos pedidos solo pondrás tu RUC.":"No se pudo buscar ahora. Completa tus datos.";
   mostrarCampos(true);
  }
 }
 $("#buscar-ruc").onclick=()=>{rucBuscado="";buscarRuc()};
-$("#ruc").addEventListener("input",()=>{const n=$("#ruc").value.replace(/\D/g,"").length;if(n===10||n===13)buscarRuc();else{$("#cli-info").hidden=true;clienteExistente=null;rucBuscado="";mostrarCampos(false);mostrarCredito(0)}});
+$("#ruc").addEventListener("input",()=>{const n=$("#ruc").value.replace(/\D/g,"").length;if(n===10||n===13)buscarRuc();else{$("#cli-info").hidden=true;clienteExistente=null;rucBuscado="";mostrarCampos(false);mostrarCredito(0);sugerir()}});
+let sugT=0;function sugerir(){if(!MOSTRAR_LISTA_RUC||!SHEET_URL)return;clearTimeout(sugT);const q=$("#ruc").value.replace(/\D/g,"");if(q.length<3)return;
+ sugT=setTimeout(async()=>{try{const rs=await fetch(SHEET_URL+"?q="+encodeURIComponent(q));const l=await rs.json();const dl=$("#ruc-lista");dl.innerHTML="";
+  (Array.isArray(l)?l:[]).forEach(c=>{const o=document.createElement("option");o.value=String(c.ruc||"").replace(/\D/g,"");o.label=String(c.razon||"");o.textContent=String(c.razon||"");dl.append(o)})}catch(e){}},350)}
 $("#ruc").addEventListener("change",buscarRuc);
 
 function guardarContacto(){try{localStorage.setItem("contacto",JSON.stringify({ruc:$("#ruc").value.replace(/\D/g,"")}))}catch(e){}}
