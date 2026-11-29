@@ -72,12 +72,15 @@ function leerClientes_() {
   filas.forEach(function (r, i) {
     if (!String(r[0]).trim() && soloNumeros_(r[1])) {
       max++;
-      r[0] = 'CLI-' + ('0000' + max).slice(-4);
+      r[0] = formatoCodigo_(max);
       sh.getRange(i + 2, 1).setValue(r[0]);
     }
   });
   return { sh: sh, filas: filas };
 }
+
+/** Código de cliente: HRJ-001, HRJ-002… (sigue creciendo después de HRJ-999). */
+function formatoCodigo_(n) { var t = String(n); return 'HRJ-' + (t.length < 3 ? ('000' + t).slice(-3) : t); }
 
 function buscarFila_(datos, ruc) {
   for (var i = 0; i < datos.filas.length; i++) if (soloNumeros_(datos.filas[i][1]) === ruc) return i;
@@ -87,7 +90,7 @@ function buscarFila_(datos, ruc) {
 function siguienteCodigo_(datos) {
   var max = 0;
   datos.filas.forEach(function (r) { var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]); });
-  return 'CLI-' + ('0000' + (max + 1)).slice(-4);
+  return formatoCodigo_(max + 1);
 }
 
 /**
