@@ -244,22 +244,30 @@ function doGet(e) {
 }
 
 /** Lista de pedidos para el panel (del más nuevo al más antiguo). */
+/** Pone códigos nuevos a los clientes, copia el código actual a cada pedido y arregla teléfonos #ERROR!. */
+function sincronizar_() {
+  var sh = hoja_();
+  var n = sh.getLastRow();
+  var cli = leerClientes_();
+  repararFormulas_(cli.sh, 6);
+  if (n < 2) return;
+  repararFormulas_(sh, C['Teléfono']);
+  var vals = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues();
+  var codigos = {};
+  cli.filas.forEach(function (c) { if (soloNumeros_(c[1])) codigos[soloNumeros_(c[1])] = String(c[0]); });
+  vals.forEach(function (r, i) {
+    var cod = codigos[soloNumeros_(r[4])];
+    if (cod && String(r[3]) !== cod) sh.getRange(i + 2, C['Código cliente']).setValue(cod);
+  });
+}
+
 function obtenerPedidos() {
   exigirDuena_();
   var sh = hoja_();
   var n = sh.getLastRow();
   if (n < 2) return [];
-  repararFormulas_(sh, C['Teléfono']);
-  var cli = leerClientes_();
-  repararFormulas_(cli.sh, 6);
+  sincronizar_();
   var vals = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues();
-  // Pone en cada pedido el código actual del cliente (por si el código cambió de formato)
-  var codigos = {};
-  cli.filas.forEach(function (c) { if (soloNumeros_(c[1])) codigos[soloNumeros_(c[1])] = String(c[0]); });
-  vals.forEach(function (r, i) {
-    var cod = codigos[soloNumeros_(r[4])];
-    if (cod && String(r[3]) !== cod) { r[3] = cod; sh.getRange(i + 2, C['Código cliente']).setValue(cod); }
-  });
   return vals.map(function (r, i) {
     return {
       fila: i + 2,
@@ -324,7 +332,14 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Pedidos')
     .addItem('Autorizar crédito al cliente seleccionado', 'menuAutorizarCredito')
     .addItem('Quitar crédito al cliente seleccionado', 'menuQuitarCredito')
+    .addSeparator()
+    .addItem('Actualizar códigos de clientes', 'menuActualizar')
     .addToUi();
+  try { sincronizar_(); } catch (e) {}   // al abrir la hoja, pone al día códigos y teléfonos
+}
+function menuActualizar() {
+  sincronizar_();
+  SpreadsheetApp.getUi().alert('Listo: códigos de clientes y teléfonos actualizados.');
 }
 function menuAutorizarCredito() {
   var ui = SpreadsheetApp.getUi();
