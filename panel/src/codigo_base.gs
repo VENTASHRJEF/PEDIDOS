@@ -6,7 +6,7 @@
  * (Archivo generado: el panel se edita en panel/src/panel.html)
  */
 var HOJA = 'Pedidos';
-var COLUMNAS = ['Recibido', 'Pedido', 'Estado', 'Código cliente', 'RUC / Cédula', 'Razón social', 'Tipo', 'Teléfono', 'Ciudad',
+var COLUMNAS = ['Recibido', 'Pedido', 'Estado', 'Código cliente', 'RUC / Cédula', 'Razón social', 'Vendedor', 'Teléfono', 'Ciudad',
   'Dirección entrega', 'Productos', 'Forma de pago y notas', 'Correo factura'];
 var C = {}; COLUMNAS.forEach(function (n, i) { C[n] = i + 1; });   // número de columna por nombre
 // Nombres de la versión anterior de la hoja, para pasar los pedidos viejos al nuevo orden
@@ -199,7 +199,7 @@ function doPost(e) {
       var sh = hoja_();
       sh.getRange(sh.getLastRow() + 1, C['RUC / Cédula']).setNumberFormat('@');
       sh.appendRow([
-        new Date(), txt_(d['Pedido'], 20), 'pendiente', cliente, ruc, txt_(d['Razón social'] || d['Negocio'], 200), txt_(d['Tipo'], 20),
+        new Date(), txt_(d['Pedido'], 20), 'pendiente', cliente, ruc, txt_(d['Razón social'] || d['Negocio'], 200), txt_(d['Vendedor'] || d['Tipo'], 40),
         txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 250), txt_(d['Productos'], 5000),
         txt_(d['Notas'], 1000), txt_(d['Correo factura'], 120)
       ]);

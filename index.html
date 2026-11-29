@@ -112,10 +112,10 @@ input[readonly]{background:var(--paper);color:var(--muted);border-style:dashed}
       <label>Dirección de entrega<input id="direccion" autocomplete="street-address"></label>
       <label>Correo para la factura electrónica<input id="correofac" type="email" autocomplete="email" inputmode="email"></label>
     </div>
-    <div class="seg" role="radiogroup" aria-label="Quién hace el pedido">
-      <label><input type="radio" name="tipo" id="tipo-cliente" value="Cliente" checked> Soy cliente</label>
-      <label><input type="radio" name="tipo" id="tipo-vendedor" value="Vendedor"> Soy vendedor</label>
-    </div>
+    <label>Vendedor<select id="vendedor" required>
+      <option value="">Elige el vendedor…</option>
+      <option>Ventas 1</option><option>Ventas 2</option><option>Ventas 3</option>
+    </select></label>
     <h2 style="font-size:1rem">Productos <small style="font:400 .8rem var(--f-body);color:var(--muted)">elige de la lista</small></h2>
     <div class="lines" id="lines" aria-label="Productos"></div>
     <div class="total" id="total" hidden><span>Total aproximado<br><small></small></span><b></b></div>
@@ -206,8 +206,8 @@ let sugT=0;function sugerir(){if(!MOSTRAR_LISTA_RUC||!SHEET_URL)return;clearTime
   (Array.isArray(l)?l:[]).forEach(c=>{const o=document.createElement("option");o.value=String(c.ruc||"").replace(/\D/g,"");o.label=String(c.razon||"");o.textContent=String(c.razon||"");dl.append(o)})}catch(e){}},350)}
 $("#ruc").addEventListener("change",buscarRuc);
 
-function guardarContacto(){try{localStorage.setItem("contacto",JSON.stringify({ruc:$("#ruc").value.replace(/\D/g,"")}))}catch(e){}}
-try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c&&c.ruc){$("#ruc").value=c.ruc;buscarRuc()}}catch(e){}
+function guardarContacto(){try{localStorage.setItem("contacto",JSON.stringify({ruc:$("#ruc").value.replace(/\D/g,""),vendedor:$("#vendedor").value}))}catch(e){}}
+try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c&&c.vendedor)$("#vendedor").value=c.vendedor;if(c&&c.ruc){$("#ruc").value=c.ruc;buscarRuc()}}catch(e){}
 $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const prods=[...document.querySelectorAll("#lines .line")].map(l=>({p:l.querySelector(".p").value.trim(),c:l.querySelector(".c").value,u:l.querySelector(".u").value,k:lineInfo(l).p})).filter(x=>x.p);
  const ruc=$("#ruc").value.replace(/\D/g,""),razon=$("#razon").value.trim(),correofac=$("#correofac").value.trim();
@@ -220,11 +220,12 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const pago=(document.querySelector('input[name="pago"]:checked')||{}).value||"";
  if(!pago)return msg("Elige la forma de pago.","bad"),$("#pago").scrollIntoView({block:"center"});
  if(prods.some(x=>!(Number(x.c)>0)))return msg("Escribe la cantidad de cada producto.","bad");
- const tipo=document.querySelector('input[name="tipo"]:checked').value;
+ const vendedor=$("#vendedor").value;
+ if(!vendedor)return msg("Elige el vendedor.","bad"),$("#vendedor").focus();
  const codigo="P-"+Date.now().toString(36).slice(-5).toUpperCase();
  const negocio=razon||(clienteExistente?clienteExistente.razon:"");
  const datos={_subject:`Nuevo pedido ${codigo} - ${negocio}`,_template:"table",_captcha:"false",
-  "Pedido":codigo,"Tipo":tipo,"Enviado por":tipo,"Negocio":negocio,"Teléfono":$("#telefono").value.trim(),
+  "Pedido":codigo,"Vendedor":vendedor,"Negocio":negocio,"Teléfono":$("#telefono").value.trim(),
   "Ciudad":$("#ciudad").value.trim(),"Dirección":$("#direccion").value.trim(),
   "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k&&x.k.c?` [${x.k.c}]`:"")).join(" | "),"Forma de pago":pago+(creditoPendiente()?" (PENDIENTE DE CONFIRMAR)":""),"Notas":["Pago: "+pago+(creditoPendiente()?" (PENDIENTE DE CONFIRMAR)":""),$("#notas").value.trim()].filter(Boolean).join(" · "),
   "Código cliente":"","RUC / Cédula":ruc,"Razón social":razon||(clienteExistente?clienteExistente.razon:""),"Correo factura":correofac,
