@@ -185,9 +185,6 @@ function ocultarTexto_(t) { return t ? t.slice(0, 12) + (t.length > 12 ? '…' :
 
 /** Muestra el panel privado, o responde la búsqueda de cliente por RUC. */
 function doGet(e) {
-  if (e && e.parameter && e.parameter.q) {
-    return ContentService.createTextOutput(JSON.stringify(sugerirClientes_(e.parameter.q))).setMimeType(ContentService.MimeType.JSON);
-  }
   if (e && e.parameter && e.parameter.ruc) {
     Utilities.sleep(300);
     return ContentService.createTextOutput(JSON.stringify(buscarCliente_(e.parameter.ruc))).setMimeType(ContentService.MimeType.JSON);
