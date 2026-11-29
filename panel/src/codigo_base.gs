@@ -205,6 +205,7 @@ function doPost(e) {
       ]);
     } finally { lock.releaseLock(); }
     try { enviarCopiaCliente_(d, cliente); } catch (e) {}   // si falla el correo, el pedido igual queda guardado
+    try { avisarWhatsApp_(d, cliente); } catch (e) {}
     return ContentService.createTextOutput(JSON.stringify({ ok: true, cliente: cliente })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(ContentService.MimeType.JSON);
@@ -223,6 +224,28 @@ function enviarCopiaCliente_(d, cliente) {
     (cliente ? 'Tu código de cliente: ' + cliente + '\n' : '') +
     '\nTe contactaremos pronto para coordinar la entrega.\nGracias por tu compra.\n\nCorporación HRJEF\n' + CORREO_VENTAS;
   MailApp.sendEmail({ to: para, subject: 'Tu pedido ' + d['Pedido'] + ' - Corporación HRJEF', body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+}
+
+/** Aviso automático a tu WhatsApp con CallMeBot (gratis). La clave se guarda con el menú Pedidos → Configurar aviso de WhatsApp. */
+var WHATSAPP_AVISOS = '593963135874';
+function avisarWhatsApp_(d, cliente) {
+  var clave = PropertiesService.getScriptProperties().getProperty('CALLMEBOT_KEY');
+  if (!clave) return;
+  var texto = '🛒 Nuevo pedido ' + d['Pedido'] + '\n' + (d['Razón social'] || '') + (cliente ? ' (' + cliente + ')' : '') + '\n' +
+    (d['Vendedor'] ? 'Vendedor: ' + d['Vendedor'] + '\n' : '') + 'Pago: ' + (d['Forma de pago'] || '') + '\n' +
+    String(d['Productos'] || '').split(' | ').join('\n');
+  UrlFetchApp.fetch('https://api.callmebot.com/whatsapp.php?phone=' + WHATSAPP_AVISOS + '&text=' + encodeURIComponent(texto.slice(0, 900)) +
+    '&apikey=' + encodeURIComponent(clave), { muteHttpExceptions: true });
+}
+function menuConfigurarWhatsApp() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Aviso de WhatsApp', 'Pega aquí el apikey que te envió CallMeBot por WhatsApp (solo números):', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var clave = String(r.getResponseText()).trim();
+  if (!clave) { ui.alert('No escribiste nada.'); return; }
+  PropertiesService.getScriptProperties().setProperty('CALLMEBOT_KEY', clave);
+  avisarWhatsApp_({ 'Pedido': 'PRUEBA', 'Razón social': 'Prueba de avisos', 'Forma de pago': '-', 'Productos': 'Si te llegó este mensaje, los avisos funcionan ✅' }, '');
+  ui.alert('Listo. Te enviamos un mensaje de prueba a tu WhatsApp. Desde ahora te llegará un aviso con cada pedido.');
 }
 
 /** Busca un cliente por RUC exacto para la página pública y devuelve sus datos para llenar el formulario. */
@@ -355,6 +378,7 @@ function onOpen() {
     .addItem('Quitar crédito al cliente seleccionado', 'menuQuitarCredito')
     .addSeparator()
     .addItem('Actualizar códigos de clientes', 'menuActualizar')
+    .addItem('Configurar aviso de WhatsApp', 'menuConfigurarWhatsApp')
     .addToUi();
   try { sincronizar_(); } catch (e) {}   // al abrir la hoja, pone al día códigos y teléfonos
 }
