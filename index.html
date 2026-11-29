@@ -126,6 +126,7 @@ document.addEventListener("input",e=>{if(e.target.closest("#lines"))refreshTotal
 document.addEventListener("click",e=>{if(e.target.closest("#lines .x"))setTimeout(refreshTotal)});
 
 const CORREO="ventas@corporacionhrjef.org";
+const SHEET_URL=""; // dirección del panel privado (Google Apps Script)
 const WEB3_KEY="9c0c71c7-c8ae-4e43-b9da-249ccd2be347"; // clave de Web3Forms; si está vacía se usa FormSubmit
 const $=s=>document.querySelector(s);
 let lineN=0;
@@ -157,10 +158,12 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const limpiar=()=>{try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
   $("#negocio").value="";$("#notas").value="";$("#entrega").value=""};
+ const alPanel=SHEET_URL?fetch(SHEET_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(datos)}).catch(()=>{}):Promise.resolve();
  let r=null,j={};
  const W3={access_key:WEB3_KEY,subject:datos._subject,from_name:"Pedidos web",...Object.fromEntries(Object.entries(datos).filter(([k])=>!k.startsWith("_")))};
  const URL_AJAX=WEB3_KEY?"https://api.web3forms.com/submit":"https://formsubmit.co/ajax/"+CORREO;
  try{r=await fetch(URL_AJAX,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(WEB3_KEY?W3:datos)});j=await r.json().catch(()=>({}))}catch(err){r=null}
+ await alPanel;
  const ok=r&&r.ok&&String(j.success)!=="false";
  const texto=String(j.message||"");
  if(ok){msg(`¡Listo! Pedido ${codigo} enviado. Guarda este número por si necesitas consultarlo.`,"ok");limpiar()}
