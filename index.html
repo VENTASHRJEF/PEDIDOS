@@ -130,9 +130,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <legend>Forma de pago</legend>
       <label><input type="radio" name="pago" id="pago-1" value="Pago anticipado"> Pago anticipado</label>
       <label><input type="radio" name="pago" id="pago-2" value="Pago contra entrega"> Pago contra entrega</label>
-      <label><input type="radio" name="pago" id="pago-3" value="Crédito 8 días"> Crédito 8 días</label>
-      <label><input type="radio" name="pago" id="pago-4" value="Crédito 15 días"> Crédito 15 días</label>
-      <label><input type="radio" name="pago" id="pago-5" value="Crédito 30 días"> Crédito 30 días</label>
+      <label class="credito" data-dias="8" hidden><input type="radio" name="pago" id="pago-3" value="Crédito 8 días"> Crédito 8 días</label>
+      <label class="credito" data-dias="15" hidden><input type="radio" name="pago" id="pago-4" value="Crédito 15 días"> Crédito 15 días</label>
+      <label class="credito" data-dias="30" hidden><input type="radio" name="pago" id="pago-5" value="Crédito 30 días"> Crédito 30 días</label>
+      <p class="sub" id="credito-nota" style="grid-column:1/-1;margin:0">El pago a crédito está disponible solo para clientes autorizados.</p>
     </fieldset>
     <label>Comentario <small>(opcional)</small><input id="notas" placeholder="Horario de entrega, referencia, etc."></label>
     <div id="form-msg" hidden></div>
@@ -178,9 +179,12 @@ function msg(t,c){const m=$("#form-msg");m.textContent=t;m.className="note "+c;m
 /* --- cliente existente o nuevo --- */
 let clienteExistente=null,rucBuscado="";
 function mostrarCampos(v){$("#fac-campos").hidden=!v}
+function mostrarCredito(dias){let alguno=false;
+ document.querySelectorAll(".pago .credito").forEach(l=>{const ok=dias>=+l.dataset.dias;l.hidden=!ok;if(!ok)l.querySelector("input").checked=false;alguno=alguno||ok});
+ $("#credito-nota").hidden=alguno}
 async function buscarRuc(){
  const ruc=$("#ruc").value.replace(/\D/g,"");const info=$("#cli-info");
- if(!(ruc.length===10||ruc.length===13)){info.hidden=true;clienteExistente=null;mostrarCampos(false);return}
+ if(!(ruc.length===10||ruc.length===13)){info.hidden=true;clienteExistente=null;mostrarCampos(false);mostrarCredito(0);return}
  if(ruc===rucBuscado)return;rucBuscado=ruc;
  info.className="note warn";info.textContent="Buscando…";info.hidden=false;
  let r=null;
@@ -188,19 +192,19 @@ async function buscarRuc(){
   const rs=await fetch(SHEET_URL+"?ruc="+encodeURIComponent(ruc),{signal:ctl.signal});clearTimeout(t);r=await rs.json()}catch(e){r=null}}
  if($("#ruc").value.replace(/\D/g,"")!==ruc)return;
  if(r&&r.encontrado){
-  clienteExistente=r;info.className="note ok";
+  clienteExistente=r;info.className="note ok";mostrarCredito(+r.credito||0);
   info.innerHTML="";const b=document.createElement("b");b.textContent=`Cliente ${r.cliente}`;info.append(b," · "+(r.razon||""));
   const d=document.createElement("div");d.style.fontSize=".85rem";d.textContent="Factura a: "+[r.correo,r.direccion].filter(Boolean).join(" · ");info.append(d);
   const lb=document.createElement("button");lb.type="button";lb.className="linkbtn";lb.textContent="¿Tus datos de factura cambiaron? Actualizarlos";lb.onclick=()=>{mostrarCampos(true);lb.remove()};info.append(lb);
   ["razon","correofac","dirfac"].forEach(k=>$("#"+k).value="");mostrarCampos(false);
  }else{
-  clienteExistente=null;info.className="note warn";
+  clienteExistente=null;mostrarCredito(0);info.className="note warn";
   info.textContent=r?"Cliente nuevo: completa tus datos de factura. Al enviar el pedido recibirás tu código de cliente.":"No se pudo buscar ahora. Completa tus datos de factura.";
   mostrarCampos(true);
  }
 }
 $("#buscar-ruc").onclick=()=>{rucBuscado="";buscarRuc()};
-$("#ruc").addEventListener("input",()=>{const n=$("#ruc").value.replace(/\D/g,"").length;if(n===10||n===13)buscarRuc();else{$("#cli-info").hidden=true;clienteExistente=null;rucBuscado="";mostrarCampos(false)}});
+$("#ruc").addEventListener("input",()=>{const n=$("#ruc").value.replace(/\D/g,"").length;if(n===10||n===13)buscarRuc();else{$("#cli-info").hidden=true;clienteExistente=null;rucBuscado="";mostrarCampos(false);mostrarCredito(0)}});
 $("#ruc").addEventListener("change",buscarRuc);
 
 const CAMPOS_GUARDADOS=["nombre","telefono","ciudad","direccion","ruc","razon","correofac","dirfac"];

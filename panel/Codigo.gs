@@ -8,7 +8,8 @@ var HOJA = 'Pedidos';
 var COLUMNAS = ['Recibido', 'Pedido', 'Tipo', 'Nombre', 'Negocio', 'Teléfono', 'Ciudad', 'Dirección', 'Entrega', 'Productos', 'Notas', 'Estado',
   'Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura'];
 var HOJA_CLIENTES = 'Clientes';
-var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido'];
+var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido', 'Crédito autorizado'];
+var OPC_CREDITO = ['No', '8 días', '15 días', '30 días'];
 var ESTADOS = ['pendiente', 'proceso', 'atendido'];
 
 function hoja_() {
@@ -36,7 +37,19 @@ function hojaClientes_() {
     sh.getRange(1, 1, 1, COL_CLIENTES.length).setFontWeight('bold');
     sh.getRange('B:B').setNumberFormat('@');
   }
+  if (sh.getLastColumn() < COL_CLIENTES.length) {
+    // Agrega la columna "Crédito autorizado" con una lista para elegir
+    sh.getRange(1, 1, 1, COL_CLIENTES.length).setValues([COL_CLIENTES]).setFontWeight('bold');
+    sh.getRange(2, 10, sh.getMaxRows() - 1, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(OPC_CREDITO, true).setAllowInvalid(false).build());
+  }
   return sh;
+}
+
+/** Días de crédito autorizados para un cliente (0 = sin crédito). */
+function diasCredito_(valor) {
+  var m = String(valor || '').match(/\d+/);
+  return m ? +m[0] : 0;
 }
 
 /** Busca el cliente por RUC/cédula; si no existe lo crea con el siguiente código (CLI-0001, CLI-0002…). */
@@ -88,6 +101,14 @@ function doPost(e) {
     var cliente = '';
     try {
       cliente = codigoCliente_(d);
+      var pago = String(d['Forma de pago'] || '');
+      var pide = /cr[eé]dito/i.test(pago) ? diasCredito_(pago) : 0;
+      if (pide) {
+        var info = buscarCliente_(d['RUC / Cédula']);
+        if (!info.encontrado || !info.credito || pide > info.credito) {
+          d['Notas'] = String(d['Notas'] || '').replace(pago, pago + ' (NO AUTORIZADO, revisar)');
+        }
+      }
       hoja_().getRange('N:N').setNumberFormat('@');
       hoja_().appendRow([
         new Date(), txt_(d['Pedido'], 20), txt_(d['Tipo'], 20), txt_(d['Nombre'], 120), txt_(d['Negocio'], 160),
@@ -115,6 +136,7 @@ function buscarCliente_(rucTexto) {
   for (var i = 0; i < filas.length; i++) {
     if (String(filas[i][1]).replace(/\D/g, '') === ruc) {
       return { encontrado: true, cliente: String(filas[i][0]), razon: String(filas[i][2]),
+        credito: diasCredito_(sh.getRange(i + 2, 10).getValue()),
         correo: ocultarCorreo_(String(filas[i][4])), direccion: ocultarTexto_(String(filas[i][3])) };
     }
   }
