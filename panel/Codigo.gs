@@ -50,8 +50,12 @@ function codigoCliente_(d) {
     var filas = sh.getRange(2, 1, n - 1, 2).getValues();
     for (var i = 0; i < filas.length; i++) {
       if (String(filas[i][1]).replace(/\D/g, '') === ruc) {
-        sh.getRange(i + 2, 3, 1, 5).setValues([datos]);
+        // Cliente existente: solo actualiza los datos que vinieron llenos
+        var actuales = sh.getRange(i + 2, 3, 1, 5).getValues()[0];
+        sh.getRange(i + 2, 3, 1, 5).setValues([datos.map(function (v, k) { return v ? v : actuales[k]; })]);
         sh.getRange(i + 2, 9).setValue(new Date());
+        var guardado = sh.getRange(i + 2, 3, 1, 3).getValues()[0];
+        d['Razón social'] = guardado[0]; d['Dirección factura'] = guardado[1]; d['Correo factura'] = guardado[2];
         return String(filas[i][0]);
       }
     }
@@ -99,8 +103,35 @@ function doPost(e) {
   }
 }
 
-/** Muestra el panel privado. */
-function doGet() {
+/** Busca un cliente por RUC para la página pública (solo devuelve datos parciales). */
+function buscarCliente_(rucTexto) {
+  var ruc = String(rucTexto || '').replace(/\D/g, '');
+  var res = { encontrado: false };
+  if (ruc.length !== 10 && ruc.length !== 13) return res;
+  var sh = hojaClientes_();
+  var n = sh.getLastRow();
+  if (n < 2) return res;
+  var filas = sh.getRange(2, 1, n - 1, 5).getValues();
+  for (var i = 0; i < filas.length; i++) {
+    if (String(filas[i][1]).replace(/\D/g, '') === ruc) {
+      return { encontrado: true, cliente: String(filas[i][0]), razon: String(filas[i][2]),
+        correo: ocultarCorreo_(String(filas[i][4])), direccion: ocultarTexto_(String(filas[i][3])) };
+    }
+  }
+  return res;
+}
+function ocultarCorreo_(c) {
+  var m = c.match(/^(.)[^@]*(@.+)$/);
+  return m ? m[1] + '***' + m[2] : '';
+}
+function ocultarTexto_(t) { return t ? t.slice(0, 12) + (t.length > 12 ? '…' : '') : ''; }
+
+/** Muestra el panel privado, o responde la búsqueda de cliente por RUC. */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.ruc) {
+    Utilities.sleep(300);
+    return ContentService.createTextOutput(JSON.stringify(buscarCliente_(e.parameter.ruc))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (!esDuena_()) return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">Acceso restringido.</p>');
   hoja_();
   return HtmlService.createHtmlOutput(PANEL_HTML)

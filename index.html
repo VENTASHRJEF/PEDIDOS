@@ -89,6 +89,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .pago label{flex-direction:row;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;font-weight:500}
 .pago input{width:auto}
 .pago label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.ruc-row{display:flex;gap:8px;align-items:flex-end}.ruc-row label{flex:1}
+.ruc-row .btn{padding:10px 16px}
+.linkbtn{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:0}
 </style>
 </head>
 <body>
@@ -109,8 +112,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <label>¿Para cuándo lo necesitas?<input id="entrega" type="date"></label>
     </div>
     <h2 style="font-size:1rem">Datos para la factura</h2>
-    <div class="grid">
-      <label>RUC o cédula<input id="ruc" required inputmode="numeric" maxlength="13" placeholder="10 o 13 números"></label>
+    <div class="ruc-row">
+      <label>RUC o cédula <small>Si ya eres cliente, tus datos aparecen solos</small><input id="ruc" required inputmode="numeric" maxlength="13" placeholder="10 o 13 números" autocomplete="off"></label>
+      <button type="button" class="btn" id="buscar-ruc">Buscar</button>
+    </div>
+    <div id="cli-info" class="note ok" hidden></div>
+    <div class="grid" id="fac-campos" hidden>
       <label>Razón social <small>(nombre en la factura)</small><input id="razon" required autocomplete="organization"></label>
       <label>Correo para la factura electrónica<input id="correofac" type="email" required autocomplete="email" inputmode="email"></label>
       <label>Dirección de facturación<input id="dirfac" required></label>
@@ -168,6 +175,34 @@ $("#add-line").onclick=()=>{addLine();$("#lines").lastElementChild.querySelector
 const hint=()=>$("#negocio-hint").textContent=$("#tipo-vendedor").checked?"(nombre del cliente)":"(tu negocio)";
 document.querySelectorAll('input[name="tipo"]').forEach(r=>r.onchange=hint);hint();
 function msg(t,c){const m=$("#form-msg");m.textContent=t;m.className="note "+c;m.hidden=!t}
+/* --- cliente existente o nuevo --- */
+let clienteExistente=null,rucBuscado="";
+function mostrarCampos(v){$("#fac-campos").hidden=!v}
+async function buscarRuc(){
+ const ruc=$("#ruc").value.replace(/\D/g,"");const info=$("#cli-info");
+ if(!(ruc.length===10||ruc.length===13)){info.hidden=true;clienteExistente=null;mostrarCampos(false);return}
+ if(ruc===rucBuscado)return;rucBuscado=ruc;
+ info.className="note warn";info.textContent="Buscando…";info.hidden=false;
+ let r=null;
+ if(SHEET_URL){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),15000);
+  const rs=await fetch(SHEET_URL+"?ruc="+encodeURIComponent(ruc),{signal:ctl.signal});clearTimeout(t);r=await rs.json()}catch(e){r=null}}
+ if($("#ruc").value.replace(/\D/g,"")!==ruc)return;
+ if(r&&r.encontrado){
+  clienteExistente=r;info.className="note ok";
+  info.innerHTML="";const b=document.createElement("b");b.textContent=`Cliente ${r.cliente}`;info.append(b," · "+(r.razon||""));
+  const d=document.createElement("div");d.style.fontSize=".85rem";d.textContent="Factura a: "+[r.correo,r.direccion].filter(Boolean).join(" · ");info.append(d);
+  const lb=document.createElement("button");lb.type="button";lb.className="linkbtn";lb.textContent="¿Tus datos de factura cambiaron? Actualizarlos";lb.onclick=()=>{mostrarCampos(true);lb.remove()};info.append(lb);
+  ["razon","correofac","dirfac"].forEach(k=>$("#"+k).value="");mostrarCampos(false);
+ }else{
+  clienteExistente=null;info.className="note warn";
+  info.textContent=r?"Cliente nuevo: completa tus datos de factura. Al enviar el pedido recibirás tu código de cliente.":"No se pudo buscar ahora. Completa tus datos de factura.";
+  mostrarCampos(true);
+ }
+}
+$("#buscar-ruc").onclick=()=>{rucBuscado="";buscarRuc()};
+$("#ruc").addEventListener("input",()=>{const n=$("#ruc").value.replace(/\D/g,"").length;if(n===10||n===13)buscarRuc();else{$("#cli-info").hidden=true;clienteExistente=null;rucBuscado="";mostrarCampos(false)}});
+$("#ruc").addEventListener("change",buscarRuc);
+
 const CAMPOS_GUARDADOS=["nombre","telefono","ciudad","direccion","ruc","razon","correofac","dirfac"];
 function guardarContacto(){try{const o={};CAMPOS_GUARDADOS.forEach(k=>o[k]=$("#"+k).value.trim());localStorage.setItem("contacto",JSON.stringify(o))}catch(e){}}
 try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c){CAMPOS_GUARDADOS.forEach(k=>{if(c[k])$("#"+k).value=c[k]})}}catch(e){}
@@ -177,8 +212,10 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  if(!nombre||!negocio)return msg("Escribe tu nombre y el nombre del negocio.","bad");
  const ruc=$("#ruc").value.replace(/\D/g,""),razon=$("#razon").value.trim(),correofac=$("#correofac").value.trim(),dirfac=$("#dirfac").value.trim();
  if(!(ruc.length===10||ruc.length===13))return msg("El RUC debe tener 13 números y la cédula 10 números.","bad"),$("#ruc").focus();
- if(!razon||!dirfac)return msg("Completa la razón social y la dirección de facturación.","bad");
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correofac))return msg("Escribe un correo válido para la factura electrónica.","bad"),$("#correofac").focus();
+ if(!clienteExistente&&!rucBuscado){await buscarRuc();return msg("Revisa tus datos de factura y vuelve a presionar Enviar.","warn")}
+ const pidiendoDatos=!$("#fac-campos").hidden;
+ if(pidiendoDatos&&!clienteExistente&&(!razon||!dirfac))return msg("Completa la razón social y la dirección de facturación.","bad");
+ if(pidiendoDatos&&(correofac||!clienteExistente)&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correofac))return msg("Escribe un correo válido para la factura electrónica.","bad"),$("#correofac").focus();
  if(!prods.length)return msg("Elige al menos un producto.","bad");
  const pago=(document.querySelector('input[name="pago"]:checked')||{}).value||"";
  if(!pago)return msg("Elige la forma de pago.","bad"),$("#pago").scrollIntoView({block:"center"});
@@ -189,7 +226,8 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
   "Pedido":codigo,"Enviado por":`${nombre} (${tipo})`,"Negocio":negocio,"Teléfono":$("#telefono").value.trim(),
   "Ciudad":$("#ciudad").value.trim(),"Dirección":$("#direccion").value.trim(),"Fecha de entrega":$("#entrega").value,
   "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k&&x.k.c?` [${x.k.c}]`:"")).join(" | "),"Forma de pago":pago,"Notas":["Pago: "+pago,$("#notas").value.trim()].filter(Boolean).join(" · "),
-  "Código cliente":"","RUC / Cédula":ruc,"Razón social":razon,"Dirección factura":dirfac,"Correo factura":correofac};
+  "Código cliente":"","RUC / Cédula":ruc,"Razón social":razon||(clienteExistente?clienteExistente.razon:""),"Dirección factura":dirfac,"Correo factura":correofac,
+  "Tipo de cliente":clienteExistente?"Existente "+clienteExistente.cliente:"Nuevo"};
  const b=$("#send");b.disabled=true;b.textContent="Enviando…";
  const limpiar=()=>{guardarContacto();
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
@@ -200,6 +238,7 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
   const rs=await fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(datos),signal:ctl.signal});
   clearTimeout(t);const js=await rs.json().catch(()=>({}));cliente=String(js.cliente||"").replace(/[^A-Z0-9-]/gi,"")}catch(e){}}
  datos["Código cliente"]=cliente||"(por asignar)";
+ if(clienteExistente){if(!datos["Dirección factura"])datos["Dirección factura"]="(la registrada)";if(!datos["Correo factura"])datos["Correo factura"]="(el registrado)"}
  if(cliente)datos._subject=`Nuevo pedido ${codigo} - ${cliente} ${negocio}`;
  let r=null,j={};
  const W3={access_key:WEB3_KEY,subject:datos._subject,from_name:"Pedidos web",...Object.fromEntries(Object.entries(datos).filter(([k])=>!k.startsWith("_")))};
