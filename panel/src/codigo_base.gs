@@ -13,8 +13,9 @@ var C = {}; COLUMNAS.forEach(function (n, i) { C[n] = i + 1; });   // número de
 var NOMBRES_VIEJOS = { 'Negocio': 'Razón social', 'Dirección': 'Dirección entrega', 'Notas': 'Forma de pago y notas' };
 var ESTADOS = ['pendiente', 'proceso', 'atendido'];
 var HOJA_CLIENTES = 'Clientes';
-// Columnas de Clientes: A Código, B RUC, C Razón social, D Dir. factura, E Correo, F Teléfono, G Ciudad, H Creado, I Último pedido, J Crédito, K Dir. entrega
-var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido', 'Crédito autorizado', 'Dirección entrega'];
+// Columnas de Clientes: A Código, B RUC, C Razón social, D Correo, E Teléfono, F Ciudad, G Creado, H Último pedido, I Crédito, J Dir. entrega
+var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido', 'Crédito autorizado', 'Dirección entrega'];
+var K = { codigo: 0, ruc: 1, razon: 2, correo: 3, telefono: 4, ciudad: 5, creado: 6, ultimo: 7, credito: 8, entrega: 9 };   // posición de cada dato
 var OPC_CREDITO = ['No', '8 días', '15 días', '30 días'];
 
 function hoja_() {
@@ -50,7 +51,6 @@ function reordenarPedidos_(sh, enc) {
   if (nuevas.length) sh.getRange(2, 1, nuevas.length, COLUMNAS.length).setValues(nuevas);
   if (sh.getMaxColumns() > COLUMNAS.length) sh.deleteColumns(COLUMNAS.length + 1, sh.getMaxColumns() - COLUMNAS.length);
   sh.setFrozenRows(1);
-  try { hojaClientes_().hideColumns(4); } catch (e) {}   // Dirección factura ya no se usa
   // Borra la hoja vacía que Google crea al inicio ("Hoja 1"), si no tiene nada
   var ss = sh.getParent();
   ['Hoja 1', 'Hoja1', 'Sheet1'].forEach(function (nom) {
@@ -68,9 +68,13 @@ function hojaClientes_() {
     sh.setFrozenRows(1);
     sh.getRange('B:B').setNumberFormat('@');
   }
+  // Quita la columna "Dirección factura" (ya no se usa), conservando los demás datos
+  if (sh.getLastColumn() >= 4 && String(sh.getRange(1, 4).getValue()) === 'Dirección factura') {
+    sh.showColumns(4); sh.deleteColumn(4);
+  }
   if (sh.getLastColumn() < COL_CLIENTES.length || String(sh.getRange(1, COL_CLIENTES.length).getValue()) !== COL_CLIENTES[COL_CLIENTES.length - 1]) {
     sh.getRange(1, 1, 1, COL_CLIENTES.length).setValues([COL_CLIENTES]).setFontWeight('bold');
-    sh.getRange(2, 10, sh.getMaxRows() - 1, 1).setDataValidation(
+    sh.getRange(2, K.credito + 1, sh.getMaxRows() - 1, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(OPC_CREDITO, true).setAllowInvalid(false).build());
   }
   return sh;
@@ -139,7 +143,7 @@ function siguienteCodigo_(datos) {
 }
 
 /**
- * Crea o actualiza un cliente. c = {ruc, razon, dirFactura, correo, telefono, ciudad, dirEntrega, credito?}
+ * Crea o actualiza un cliente. c = {ruc, razon, correo, telefono, ciudad, dirEntrega, credito?}
  * Los campos vacíos no borran lo que ya estaba guardado. Devuelve la fila guardada.
  */
 function guardarCliente_(c, esPedido) {
@@ -148,16 +152,18 @@ function guardarCliente_(c, esPedido) {
   var datos = leerClientes_();
   var sh = datos.sh;
   var i = buscarFila_(datos, ruc);
-  var nuevos = { 2: txt_(c.razon, 200), 3: txt_(c.dirFactura, 250), 4: txt_(c.correo, 120), 5: txt_(c.telefono, 60), 6: txt_(c.ciudad, 80), 10: txt_(c.dirEntrega, 250) };
-  if (c.credito != null && OPC_CREDITO.indexOf(c.credito) >= 0) nuevos[9] = c.credito;
+  var nuevos = {};
+  nuevos[K.razon] = txt_(c.razon, 200); nuevos[K.correo] = txt_(c.correo, 120); nuevos[K.telefono] = txt_(c.telefono, 60);
+  nuevos[K.ciudad] = txt_(c.ciudad, 80); nuevos[K.entrega] = txt_(c.dirEntrega, 250);
+  if (c.credito != null && OPC_CREDITO.indexOf(c.credito) >= 0) nuevos[K.credito] = c.credito;
   var fila;
   if (i >= 0) {
     fila = datos.filas[i];
     Object.keys(nuevos).forEach(function (k) { if (nuevos[k]) fila[k] = nuevos[k]; });
-    if (esPedido) fila[8] = new Date();
+    if (esPedido) fila[K.ultimo] = new Date();
     sh.getRange(i + 2, 1, 1, COL_CLIENTES.length).setValues([fila]);
   } else {
-    fila = [siguienteCodigo_(datos), ruc, nuevos[2], nuevos[3], nuevos[4], nuevos[5], nuevos[6], new Date(), esPedido ? new Date() : '', nuevos[9] || 'No', nuevos[10]];
+    fila = [siguienteCodigo_(datos), ruc, nuevos[K.razon], nuevos[K.correo], nuevos[K.telefono], nuevos[K.ciudad], new Date(), esPedido ? new Date() : '', nuevos[K.credito] || 'No', nuevos[K.entrega]];
     sh.getRange(sh.getLastRow() + 1, 2).setNumberFormat('@');
     sh.appendRow(fila);
   }
@@ -176,14 +182,14 @@ function doPost(e) {
       var ruc = soloNumeros_(d['RUC / Cédula']);
       var credito = 0;
       if (ruc) {
-        var fila = guardarCliente_({ ruc: ruc, razon: d['Razón social'], dirFactura: d['Dirección factura'], correo: d['Correo factura'],
+        var fila = guardarCliente_({ ruc: ruc, razon: d['Razón social'], correo: d['Correo factura'],
           telefono: d['Teléfono'], ciudad: d['Ciudad'], dirEntrega: d['Dirección'] }, true);
         cliente = String(fila[0]);
-        credito = diasCredito_(fila[9]);
+        credito = diasCredito_(fila[K.credito]);
         // Completa el pedido con los datos guardados del cliente
-        d['Razón social'] = fila[2]; d['Dirección factura'] = fila[3]; d['Correo factura'] = fila[4];
-        d['Negocio'] = d['Negocio'] || fila[2]; d['Teléfono'] = d['Teléfono'] || fila[5];
-        d['Ciudad'] = d['Ciudad'] || fila[6]; d['Dirección'] = d['Dirección'] || fila[10];
+        d['Razón social'] = fila[K.razon]; d['Correo factura'] = fila[K.correo];
+        d['Negocio'] = d['Negocio'] || fila[K.razon]; d['Teléfono'] = d['Teléfono'] || fila[K.telefono];
+        d['Ciudad'] = d['Ciudad'] || fila[K.ciudad]; d['Dirección'] = d['Dirección'] || fila[K.entrega];
       }
       var pago = String(d['Forma de pago'] || '');
       var pide = /cr[eé]dito/i.test(pago) ? diasCredito_(pago) : 0;
@@ -212,9 +218,9 @@ function buscarCliente_(rucTexto) {
   var i = buscarFila_(datos, ruc);
   if (i < 0) return { encontrado: false };
   var r = datos.filas[i];
-  return { encontrado: true, cliente: String(r[0]), razon: String(r[2]), credito: diasCredito_(r[9]),
-    dirFactura: String(r[3] || ''), correo: String(r[4] || ''), telefono: String(r[5] || ''),
-    ciudad: String(r[6] || ''), entrega: String(r[10] || '') };
+  return { encontrado: true, cliente: String(r[0]), razon: String(r[2]), credito: diasCredito_(r[K.credito]),
+    correo: String(r[K.correo] || ''), telefono: String(r[K.telefono] || ''),
+    ciudad: String(r[K.ciudad] || ''), entrega: String(r[K.entrega] || '') };
 }
 
 /** Sugerencias para la lista del campo RUC: hasta 8 clientes cuyo RUC empieza con lo escrito (mínimo 3 números). */
@@ -249,7 +255,7 @@ function sincronizar_() {
   var sh = hoja_();
   var n = sh.getLastRow();
   var cli = leerClientes_();
-  repararFormulas_(cli.sh, 6);
+  repararFormulas_(cli.sh, K.telefono + 1);
   if (n < 2) return;
   repararFormulas_(sh, C['Teléfono']);
   var vals = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues();
@@ -294,8 +300,8 @@ function cambiarEstado(fila, pedido, estado) {
 function obtenerClientes() {
   exigirDuena_();
   return leerClientes_().filas.filter(function (r) { return soloNumeros_(r[1]); }).map(function (r) {
-    return { codigo: String(r[0]), ruc: soloNumeros_(r[1]), razon: String(r[2]), dirFactura: String(r[3]), correo: String(r[4]),
-      telefono: String(r[5]), ciudad: String(r[6]), credito: String(r[9] || 'No'), dirEntrega: String(r[10] || '') };
+    return { codigo: String(r[0]), ruc: soloNumeros_(r[1]), razon: String(r[K.razon]), correo: String(r[K.correo]),
+      telefono: String(r[K.telefono]), ciudad: String(r[K.ciudad]), credito: String(r[K.credito] || 'No'), dirEntrega: String(r[K.entrega] || '') };
   });
 }
 
@@ -351,7 +357,7 @@ function menuAutorizarCredito() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   var dias = String(r.getResponseText()).replace(/\D/g, '');
   if (['8', '15', '30'].indexOf(dias) < 0) { ui.alert('Escribe solo 8, 15 o 30.'); return; }
-  sh.getRange(fila, 10).setValue(dias + ' días');
+  sh.getRange(fila, K.credito + 1).setValue(dias + ' días');
   ui.alert('Listo: ' + nombre + ' tiene crédito de ' + dias + ' días. Desde su próximo pedido podrá elegirlo sin aviso.');
 }
 function menuQuitarCredito() {
@@ -359,6 +365,6 @@ function menuQuitarCredito() {
   var sh = SpreadsheetApp.getActiveSheet();
   var fila = sh.getActiveRange() ? sh.getActiveRange().getRow() : 0;
   if (sh.getName() !== HOJA_CLIENTES || fila < 2) { ui.alert('Ve a la pestaña Clientes y haz clic en la fila del cliente.'); return; }
-  sh.getRange(fila, 10).setValue('No');
+  sh.getRange(fila, K.credito + 1).setValue('No');
   ui.alert('Listo: se quitó el crédito a ' + sh.getRange(fila, 1).getValue() + '.');
 }
