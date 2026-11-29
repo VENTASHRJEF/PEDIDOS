@@ -112,7 +112,7 @@ function leerClientes_() {
   var max = PRIMER_CODIGO - 1;
   filas.forEach(function (r) { max = Math.max(max, numeroCodigo_(r[0])); });
   filas.forEach(function (r, i) {
-    // Sin código, o con un código de formato anterior (CLI-0001, HRJ-001, HRJ0020): recibe uno nuevo CLHRJ567-020…
+    // Sin código, o con un código de formato anterior (CLI-0001, HRJ-001, HRJ0020, CLHRJ567-020): recibe uno nuevo CLHRJ567020…
     if (soloNumeros_(r[1]) && !numeroCodigo_(r[0])) {
       max++;
       r[0] = formatoCodigo_(max);
@@ -122,10 +122,10 @@ function leerClientes_() {
   return { sh: sh, filas: filas };
 }
 
-/** Código de cliente: CLHRJ567-020, CLHRJ567-021… (los números empiezan en 20). */
+/** Código de cliente: CLHRJ567020, CLHRJ567021… (los números empiezan en 20). */
 var PRIMER_CODIGO = 20;
-function formatoCodigo_(n) { var t = String(Math.max(n, PRIMER_CODIGO)); return 'CLHRJ567-' + (t.length < 3 ? ('000' + t).slice(-3) : t); }
-function numeroCodigo_(c) { var m = String(c).match(/^CLHRJ567-(\d{3,})$/); return m ? +m[1] : 0; }
+function formatoCodigo_(n) { var t = String(Math.max(n, PRIMER_CODIGO)); return 'CLHRJ567' + (t.length < 3 ? ('000' + t).slice(-3) : t); }
+function numeroCodigo_(c) { var m = String(c).match(/^CLHRJ567(\d{3,})$/); return m ? +m[1] : 0; }
 
 function buscarFila_(datos, ruc) {
   for (var i = 0; i < datos.filas.length; i++) if (soloNumeros_(datos.filas[i][1]) === ruc) return i;
