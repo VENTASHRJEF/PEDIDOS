@@ -5,7 +5,10 @@
  * - doGet: muestra tu panel privado para ver y marcar los pedidos.
  */
 var HOJA = 'Pedidos';
-var COLUMNAS = ['Recibido', 'Pedido', 'Tipo', 'Nombre', 'Negocio', 'Teléfono', 'Ciudad', 'Dirección', 'Entrega', 'Productos', 'Notas', 'Estado'];
+var COLUMNAS = ['Recibido', 'Pedido', 'Tipo', 'Nombre', 'Negocio', 'Teléfono', 'Ciudad', 'Dirección', 'Entrega', 'Productos', 'Notas', 'Estado',
+  'Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura'];
+var HOJA_CLIENTES = 'Clientes';
+var COL_CLIENTES = ['Código cliente', 'RUC / Cédula', 'Razón social', 'Dirección factura', 'Correo factura', 'Teléfono', 'Ciudad', 'Creado', 'Último pedido'];
 var ESTADOS = ['pendiente', 'proceso', 'atendido'];
 
 function hoja_() {
@@ -16,8 +19,50 @@ function hoja_() {
     sh.appendRow(COLUMNAS);
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, COLUMNAS.length).setFontWeight('bold');
+  } else if (sh.getLastColumn() < COLUMNAS.length) {
+    // Hoja creada con la versión anterior: agrega las columnas nuevas al final
+    sh.getRange(1, 1, 1, COLUMNAS.length).setValues([COLUMNAS]).setFontWeight('bold');
   }
   return sh;
+}
+
+function hojaClientes_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(HOJA_CLIENTES);
+  if (!sh) {
+    sh = ss.insertSheet(HOJA_CLIENTES);
+    sh.appendRow(COL_CLIENTES);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, COL_CLIENTES.length).setFontWeight('bold');
+    sh.getRange('B:B').setNumberFormat('@');
+  }
+  return sh;
+}
+
+/** Busca el cliente por RUC/cédula; si no existe lo crea con el siguiente código (CLI-0001, CLI-0002…). */
+function codigoCliente_(d) {
+  var ruc = String(d['RUC / Cédula'] || '').replace(/\D/g, '');
+  if (!ruc) return '';
+  var sh = hojaClientes_();
+  var n = sh.getLastRow();
+  var datos = [txt_(d['Razón social'], 200), txt_(d['Dirección factura'], 250), txt_(d['Correo factura'], 120), txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80)];
+  if (n > 1) {
+    var filas = sh.getRange(2, 1, n - 1, 2).getValues();
+    for (var i = 0; i < filas.length; i++) {
+      if (String(filas[i][1]).replace(/\D/g, '') === ruc) {
+        sh.getRange(i + 2, 3, 1, 5).setValues([datos]);
+        sh.getRange(i + 2, 9).setValue(new Date());
+        return String(filas[i][0]);
+      }
+    }
+  }
+  var max = 0;
+  if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) {
+    var m = String(r[0]).match(/(\d+)$/); if (m) max = Math.max(max, +m[1]);
+  });
+  var codigo = 'CLI-' + ('0000' + (max + 1)).slice(-4);
+  sh.appendRow([codigo, ruc].concat(datos).concat([new Date(), new Date()]));
+  return codigo;
 }
 
 /** Solo la dueña de la hoja puede ver el panel. */
@@ -36,14 +81,19 @@ function doPost(e) {
     if (!d['Pedido'] || !d['Negocio'] || !d['Productos']) throw new Error('Pedido incompleto');
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
+    var cliente = '';
     try {
+      cliente = codigoCliente_(d);
+      hoja_().getRange('N:N').setNumberFormat('@');
       hoja_().appendRow([
         new Date(), txt_(d['Pedido'], 20), txt_(d['Tipo'], 20), txt_(d['Nombre'], 120), txt_(d['Negocio'], 160),
         txt_(d['Teléfono'], 60), txt_(d['Ciudad'], 80), txt_(d['Dirección'], 200), txt_(d['Fecha de entrega'], 20),
-        txt_(d['Productos'], 5000), txt_(d['Notas'], 1000), 'pendiente'
+        txt_(d['Productos'], 5000), txt_(d['Notas'], 1000), 'pendiente',
+        cliente, String(d['RUC / Cédula'] || '').replace(/\D/g, ''), txt_(d['Razón social'], 200),
+        txt_(d['Dirección factura'], 250), txt_(d['Correo factura'], 120)
       ]);
     } finally { lock.releaseLock(); }
-    return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, cliente: cliente })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(ContentService.MimeType.JSON);
   }
@@ -71,7 +121,8 @@ function obtenerPedidos() {
       recibido: r[0] instanceof Date ? r[0].getTime() : null,
       pedido: r[1], tipo: r[2], nombre: r[3], negocio: r[4], telefono: r[5], ciudad: r[6],
       direccion: r[7], entrega: r[8] instanceof Date ? Utilities.formatDate(r[8], Session.getScriptTimeZone(), 'dd/MM/yyyy') : String(r[8] || ''),
-      productos: String(r[9] || ''), notas: r[10], estado: String(r[11] || 'pendiente')
+      productos: String(r[9] || ''), notas: r[10], estado: String(r[11] || 'pendiente'),
+      cliente: r[12] || '', ruc: String(r[13] || ''), razon: r[14] || '', dirFactura: r[15] || '', correoFactura: r[16] || ''
     };
   }).reverse();
 }
@@ -110,7 +161,7 @@ var PANEL_HTML = '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
 '</style></head><body><div class="wrap">' +
 '<div><h1>Panel de pedidos</h1><p class="sub" id="upd">Cargando…</p></div>' +
 '<div class="bar" id="filtros"></div>' +
-'<div class="bar"><input type="search" id="q" placeholder="Buscar cliente, producto o número"><button class="chip" id="recargar">Actualizar</button></div>' +
+'<div class="bar"><input type="search" id="q" placeholder="Buscar cliente, RUC, producto o número"><button class="chip" id="recargar">Actualizar</button></div>' +
 '<div id="lista"></div></div>' +
 '<script>' +
 'var EST={pendiente:"Pendiente",proceso:"En proceso",atendido:"Atendido"};var datos=[],filtro="pendiente";' +
@@ -121,12 +172,13 @@ var PANEL_HTML = '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
 'var cuenta=function(k){return datos.filter(function(o){return o.estado===k}).length};' +
 'var f=[["pendiente","Pendientes"],["proceso","En proceso"],["atendido","Atendidos"],["todos","Todos"]];' +
 'document.getElementById("filtros").innerHTML=f.map(function(x){return "<button class=chip data-f=\\""+x[0]+"\\" aria-pressed=\\""+(filtro===x[0])+"\\">"+x[1]+" <b>"+(x[0]==="todos"?datos.length:cuenta(x[0]))+"</b></button>"}).join("");' +
-'var vis=datos.filter(function(o){return (filtro==="todos"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.nombre,o.productos,o.ciudad].join(" ").toLowerCase().indexOf(q)>=0)});' +
+'var vis=datos.filter(function(o){return (filtro==="todos"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.nombre,o.productos,o.ciudad,o.cliente,o.ruc,o.razon].join(" ").toLowerCase().indexOf(q)>=0)});' +
 'document.getElementById("lista").innerHTML=vis.length?vis.map(function(o){var items=o.productos.split(" | ").map(function(p){return "<li>"+esc(p)+"</li>"}).join("");' +
 'var acts=Object.keys(EST).filter(function(k){return k!==o.estado}).map(function(k){return "<button data-fila=\\""+o.fila+"\\" data-pedido=\\""+esc(o.pedido)+"\\" data-st=\\""+k+"\\">Marcar "+EST[k].toLowerCase()+"</button>"}).join("");' +
 'return "<article class=\\"order "+esc(o.estado)+"\\"><div class=top><div><span class=who>"+esc(o.negocio)+"</span> · "+esc(o.tipo)+"</div><span class=\\"pill "+esc(o.estado)+"\\">"+esc(EST[o.estado]||o.estado)+"</span></div>"+' +
 '"<div class=meta><span class=code>"+esc(o.pedido)+"</span><span>"+fecha(o.recibido)+"</span>"+(o.entrega?"<span>Entrega: "+esc(o.entrega)+"</span>":"")+"</div>"+' +
 '"<div class=meta><span>"+esc(o.nombre)+"</span>"+(o.telefono?"<span>"+esc(o.telefono)+"</span>":"")+"<span>"+esc([o.direccion,o.ciudad].filter(Boolean).join(", "))+"</span></div>"+' +
+'(o.cliente||o.ruc?"<div class=meta>"+(o.cliente?"<span class=code>"+esc(o.cliente)+"</span>":"")+(o.ruc?"<span>RUC "+esc(o.ruc)+"</span>":"")+(o.razon?"<span>"+esc(o.razon)+"</span>":"")+(o.correoFactura?"<span>"+esc(o.correoFactura)+"</span>":"")+(o.dirFactura?"<span>Factura: "+esc(o.dirFactura)+"</span>":"")+"</div>":"")+' +
 '"<ul>"+items+"</ul>"+(o.notas?"<div class=meta>Notas: "+esc(o.notas)+"</div>":"")+"<div class=acts>"+acts+"</div></article>"}).join("<div style=height:10px></div>"):"<div class=empty>"+(filtro==="pendiente"?"No hay pedidos pendientes.":"No hay pedidos en esta lista.")+"</div>"}' +
 'document.addEventListener("click",function(e){var c=e.target.closest(".chip[data-f]");if(c){filtro=c.getAttribute("data-f");pintar();return}' +
 'var b=e.target.closest("button[data-st]");if(b){b.disabled=true;var st=b.getAttribute("data-st"),fila=+b.getAttribute("data-fila"),ped=b.getAttribute("data-pedido");' +

@@ -103,6 +103,13 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <label>Dirección de entrega<input id="direccion" autocomplete="street-address"></label>
       <label>¿Para cuándo lo necesitas?<input id="entrega" type="date"></label>
     </div>
+    <h2 style="font-size:1rem">Datos para la factura</h2>
+    <div class="grid">
+      <label>RUC o cédula<input id="ruc" required inputmode="numeric" maxlength="13" placeholder="10 o 13 números"></label>
+      <label>Razón social <small>(nombre en la factura)</small><input id="razon" required autocomplete="organization"></label>
+      <label>Correo para la factura electrónica<input id="correofac" type="email" required autocomplete="email" inputmode="email"></label>
+      <label>Dirección de facturación<input id="dirfac" required></label>
+    </div>
     <h2 style="font-size:1rem">Productos <small style="font:400 .8rem var(--f-body);color:var(--muted)">escribe para buscar en la lista</small></h2>
     <div class="lines" id="lines" aria-label="Productos"></div>
     <div class="total" id="total" hidden><span>Total aproximado<br><small></small></span><b></b></div>
@@ -142,35 +149,47 @@ $("#add-line").onclick=()=>{addLine();$("#lines").lastElementChild.querySelector
 const hint=()=>$("#negocio-hint").textContent=$("#tipo-vendedor").checked?"(nombre del cliente)":"(tu negocio)";
 document.querySelectorAll('input[name="tipo"]').forEach(r=>r.onchange=hint);hint();
 function msg(t,c){const m=$("#form-msg");m.textContent=t;m.className="note "+c;m.hidden=!t}
-try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c){["nombre","telefono","ciudad","direccion"].forEach(k=>$("#"+k).value=c[k]||"")}}catch(e){}
+const CAMPOS_GUARDADOS=["nombre","telefono","ciudad","direccion","ruc","razon","correofac","dirfac"];
+function guardarContacto(){try{const o={};CAMPOS_GUARDADOS.forEach(k=>o[k]=$("#"+k).value.trim());localStorage.setItem("contacto",JSON.stringify(o))}catch(e){}}
+try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c){CAMPOS_GUARDADOS.forEach(k=>{if(c[k])$("#"+k).value=c[k]})}}catch(e){}
 $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const prods=[...document.querySelectorAll("#lines .line")].map(l=>({p:l.querySelector(".p").value.trim(),c:l.querySelector(".c").value,u:l.querySelector(".u").value,k:lineInfo(l).p})).filter(x=>x.p);
  const nombre=$("#nombre").value.trim(),negocio=$("#negocio").value.trim();
  if(!nombre||!negocio)return msg("Escribe tu nombre y el nombre del negocio.","bad");
+ const ruc=$("#ruc").value.replace(/\D/g,""),razon=$("#razon").value.trim(),correofac=$("#correofac").value.trim(),dirfac=$("#dirfac").value.trim();
+ if(!(ruc.length===10||ruc.length===13))return msg("El RUC debe tener 13 números y la cédula 10 números.","bad"),$("#ruc").focus();
+ if(!razon||!dirfac)return msg("Completa la razón social y la dirección de facturación.","bad");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correofac))return msg("Escribe un correo válido para la factura electrónica.","bad"),$("#correofac").focus();
  if(!prods.length)return msg("Agrega al menos un producto.","bad");
  const tipo=document.querySelector('input[name="tipo"]:checked').value;
  const codigo="P-"+Date.now().toString(36).slice(-5).toUpperCase();
  const datos={_subject:`Nuevo pedido ${codigo} - ${negocio}`,_template:"table",_captcha:"false",
   "Pedido":codigo,"Enviado por":`${nombre} (${tipo})`,"Negocio":negocio,"Teléfono":$("#telefono").value.trim(),
   "Ciudad":$("#ciudad").value.trim(),"Dirección":$("#direccion").value.trim(),"Fecha de entrega":$("#entrega").value,
-  "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k?` [${x.k.c}]`:" [fuera de lista]")).join(" | "),"Notas":$("#notas").value.trim()};
+  "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k?` [${x.k.c}]`:" [fuera de lista]")).join(" | "),"Notas":$("#notas").value.trim(),
+  "Código cliente":"","RUC / Cédula":ruc,"Razón social":razon,"Dirección factura":dirfac,"Correo factura":correofac};
  const b=$("#send");b.disabled=true;b.textContent="Enviando…";
- const limpiar=()=>{try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
+ const limpiar=()=>{guardarContacto();
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
   $("#negocio").value="";$("#notas").value="";$("#entrega").value=""};
- const alPanel=SHEET_URL?fetch(SHEET_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(datos)}).catch(()=>{}):Promise.resolve();
+ // 1) Guardar en el panel y recibir el código de cliente (no se reintenta, para no duplicar el pedido)
+ let cliente="";
+ if(SHEET_URL){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),20000);
+  const rs=await fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(datos),signal:ctl.signal});
+  clearTimeout(t);const js=await rs.json().catch(()=>({}));cliente=String(js.cliente||"").replace(/[^A-Z0-9-]/gi,"")}catch(e){}}
+ datos["Código cliente"]=cliente||"(por asignar)";
+ if(cliente)datos._subject=`Nuevo pedido ${codigo} - ${cliente} ${negocio}`;
  let r=null,j={};
  const W3={access_key:WEB3_KEY,subject:datos._subject,from_name:"Pedidos web",...Object.fromEntries(Object.entries(datos).filter(([k])=>!k.startsWith("_")))};
  const URL_AJAX=WEB3_KEY?"https://api.web3forms.com/submit":"https://formsubmit.co/ajax/"+CORREO;
  try{r=await fetch(URL_AJAX,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(WEB3_KEY?W3:datos)});j=await r.json().catch(()=>({}))}catch(err){r=null}
- await alPanel;
  const ok=r&&r.ok&&String(j.success)!=="false";
  const texto=String(j.message||"");
- if(ok){msg(`¡Listo! Pedido ${codigo} enviado. Guarda este número por si necesitas consultarlo.`,"ok");limpiar()}
+ if(ok){msg(`¡Listo! Pedido ${codigo} enviado.`+(cliente?` Tu código de cliente es ${cliente}.`:"")+" Guarda estos datos por si necesitas consultarlos.","ok");limpiar()}
  else if(!WEB3_KEY&&/activ/i.test(texto)){msg("Este formulario todavía no está activado. Revisa el correo "+CORREO+" (también Spam), presiona “Activate FormSubmit” y vuelve a enviar este pedido.","warn")}
  else{
   // Plan B: envío normal de formulario (no depende de que el navegador permita la conexión directa)
-  try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
+  guardarContacto();
   const f=document.createElement("form");f.method="POST";f.action=WEB3_KEY?"https://api.web3forms.com/submit":"https://formsubmit.co/"+CORREO;f.style.display="none";
   const back=location.href.split("?")[0].split("#")[0]+"?enviado="+encodeURIComponent(codigo);
   Object.entries(WEB3_KEY?{...W3,redirect:back}:{...datos,_next:back}).forEach(([k,v])=>{const i=document.createElement("input");i.type="hidden";i.name=k;i.value=v;f.append(i)});
