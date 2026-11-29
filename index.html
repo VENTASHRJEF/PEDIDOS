@@ -136,6 +136,7 @@ el.innerHTML=`<input id="p-${i}" class="p" list="catalogo" placeholder="Busca o 
 el.querySelector(".x").onclick=()=>{if($("#lines").children.length>1)el.remove()};$("#lines").append(el)}
 addLine();addLine();
 $("#add-line").onclick=()=>{addLine();$("#lines").lastElementChild.querySelector(".p").focus()};
+(()=>{const m=location.search.match(/[?&]enviado=([^&]+)/);if(m){const c=decodeURIComponent(m[1]).replace(/[^A-Z0-9-]/gi,"");setTimeout(()=>{msg(`¡Listo! Pedido ${c} enviado. Guarda este número por si necesitas consultarlo.`,"ok");$("#form-msg").scrollIntoView({block:"center"})});history.replaceState(null,"",location.pathname)}})();
 const hint=()=>$("#negocio-hint").textContent=$("#tipo-vendedor").checked?"(nombre del cliente)":"(tu negocio)";
 document.querySelectorAll('input[name="tipo"]').forEach(r=>r.onchange=hint);hint();
 function msg(t,c){const m=$("#form-msg");m.textContent=t;m.className="note "+c;m.hidden=!t}
@@ -152,14 +153,23 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
   "Ciudad":$("#ciudad").value.trim(),"Dirección":$("#direccion").value.trim(),"Fecha de entrega":$("#entrega").value,
   "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k?` [${x.k.c}, ${money(x.k.v)} c/u]`:" [fuera de lista]")).join(" | "),"Total aprox. sin IVA":document.querySelector("#total b").textContent||"-","Notas":$("#notas").value.trim()};
  const b=$("#send");b.disabled=true;b.textContent="Enviando…";
- try{const r=await fetch("https://formsubmit.co/ajax/"+CORREO,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(datos)});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok||String(j.success)==="false")throw new Error(j.message||"error");
-  msg(`¡Listo! Pedido ${codigo} enviado. Guarda este número por si necesitas consultarlo.`,"ok");
-  try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
+ const limpiar=()=>{try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
-  $("#negocio").value="";$("#notas").value="";$("#entrega").value="";
- }catch(err){msg("No se pudo enviar el pedido. Revisa tu internet e inténtalo otra vez.","bad")}
+  $("#negocio").value="";$("#notas").value="";$("#entrega").value=""};
+ let r=null,j={};
+ try{r=await fetch("https://formsubmit.co/ajax/"+CORREO,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(datos)});j=await r.json().catch(()=>({}))}catch(err){r=null}
+ const ok=r&&r.ok&&String(j.success)!=="false";
+ const texto=String(j.message||"");
+ if(ok){msg(`¡Listo! Pedido ${codigo} enviado. Guarda este número por si necesitas consultarlo.`,"ok");limpiar()}
+ else if(/activ/i.test(texto)){msg("Este formulario todavía no está activado. Revisa el correo "+CORREO+" (también Spam), presiona “Activate FormSubmit” y vuelve a enviar este pedido.","warn")}
+ else{
+  // Plan B: envío normal de formulario (no depende de que el navegador permita la conexión directa)
+  try{localStorage.setItem("contacto",JSON.stringify({nombre,telefono:datos["Teléfono"],ciudad:datos["Ciudad"],direccion:datos["Dirección"]}))}catch(e){}
+  const f=document.createElement("form");f.method="POST";f.action="https://formsubmit.co/"+CORREO;f.style.display="none";
+  const back=location.href.split("?")[0].split("#")[0]+"?enviado="+encodeURIComponent(codigo);
+  Object.entries({...datos,_next:back}).forEach(([k,v])=>{const i=document.createElement("input");i.type="hidden";i.name=k;i.value=v;f.append(i)});
+  document.body.append(f);f.submit();return;
+ }
  b.disabled=false;b.textContent="Enviar pedido"});
 </script>
 </body>
