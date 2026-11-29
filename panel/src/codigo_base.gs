@@ -263,6 +263,10 @@ function importarOrdenesCompra() {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   var n = 0;
+  // Solo se responde a las órdenes que llegan después de activar la importación (no a las viejas)
+  var props = PropertiesService.getScriptProperties();
+  var desde = Number(props.getProperty('OC_DESDE') || 0);
+  if (!desde) { desde = Date.now(); props.setProperty('OC_DESDE', String(desde)); }
   try {
     var sh = hoja_();
     var ya = {};
@@ -296,6 +300,13 @@ function importarOrdenesCompra() {
           txt_('Orden de compra por correo · ' + asunto, 1000), correo
         ]);
         ya[num] = 1; n++;
+        if (m.getDate().getTime() > desde && !/@corporacionhrjef\.org$/i.test(correo)) {
+          try {
+            m.reply('Estimados ' + (cli ? cli[K.razon] : 'señores') + ':\n\nRecibimos su orden de compra ' + num + '. ' +
+              'Será entregada en un plazo de 3 días.\n\nGracias por su compra.\nCorporación HRJEF - Tú lo pides, nosotros te lo llevamos\n' + CORREO_VENTAS,
+              { name: 'Corporación HRJEF' });
+          } catch (e) {}
+        }
       });
       hilo.addLabel(etiqueta);
     });
