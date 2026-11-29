@@ -84,6 +84,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .line .pr:empty{display:none}
 .total{display:flex;justify-content:space-between;gap:12px;font-weight:600;border-top:1px solid var(--line);padding-top:10px;font-variant-numeric:tabular-nums}
 .total small{font-weight:400;color:var(--muted)}
+.pago{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.pago legend{font-weight:700;font-family:var(--f-display);font-size:1rem;margin-bottom:8px;padding:0}
+.pago label{flex-direction:row;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;font-weight:500}
+.pago input{width:auto}
+.pago label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 </style>
 </head>
 <body>
@@ -114,7 +119,15 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     <div class="lines" id="lines" aria-label="Productos"></div>
     <div class="total" id="total" hidden><span>Total aproximado<br><small></small></span><b></b></div>
     <button type="button" class="btn ghost" id="add-line">+ Agregar otro producto</button>
-    <label>Notas <small>(opcional)</small><textarea id="notas" placeholder="Forma de pago, horario de entrega, etc."></textarea></label>
+    <fieldset class="pago" id="pago">
+      <legend>Forma de pago</legend>
+      <label><input type="radio" name="pago" id="pago-1" value="Pago anticipado"> Pago anticipado</label>
+      <label><input type="radio" name="pago" id="pago-2" value="Pago contra entrega"> Pago contra entrega</label>
+      <label><input type="radio" name="pago" id="pago-3" value="Crédito 8 días"> Crédito 8 días</label>
+      <label><input type="radio" name="pago" id="pago-4" value="Crédito 15 días"> Crédito 15 días</label>
+      <label><input type="radio" name="pago" id="pago-5" value="Crédito 30 días"> Crédito 30 días</label>
+    </fieldset>
+    <label>Comentario <small>(opcional)</small><input id="notas" placeholder="Horario de entrega, referencia, etc."></label>
     <div id="form-msg" hidden></div>
     <button class="btn" id="send" type="submit">Enviar pedido</button>
   </form>
@@ -167,18 +180,20 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  if(!razon||!dirfac)return msg("Completa la razón social y la dirección de facturación.","bad");
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correofac))return msg("Escribe un correo válido para la factura electrónica.","bad"),$("#correofac").focus();
  if(!prods.length)return msg("Elige al menos un producto.","bad");
+ const pago=(document.querySelector('input[name="pago"]:checked')||{}).value||"";
+ if(!pago)return msg("Elige la forma de pago.","bad"),$("#pago").scrollIntoView({block:"center"});
  if(prods.some(x=>!(Number(x.c)>0)))return msg("Escribe la cantidad de cada producto.","bad");
  const tipo=document.querySelector('input[name="tipo"]:checked').value;
  const codigo="P-"+Date.now().toString(36).slice(-5).toUpperCase();
  const datos={_subject:`Nuevo pedido ${codigo} - ${negocio}`,_template:"table",_captcha:"false",
   "Pedido":codigo,"Enviado por":`${nombre} (${tipo})`,"Negocio":negocio,"Teléfono":$("#telefono").value.trim(),
   "Ciudad":$("#ciudad").value.trim(),"Dirección":$("#direccion").value.trim(),"Fecha de entrega":$("#entrega").value,
-  "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k&&x.k.c?` [${x.k.c}]`:"")).join(" | "),"Notas":$("#notas").value.trim(),
+  "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k&&x.k.c?` [${x.k.c}]`:"")).join(" | "),"Forma de pago":pago,"Notas":["Pago: "+pago,$("#notas").value.trim()].filter(Boolean).join(" · "),
   "Código cliente":"","RUC / Cédula":ruc,"Razón social":razon,"Dirección factura":dirfac,"Correo factura":correofac};
  const b=$("#send");b.disabled=true;b.textContent="Enviando…";
  const limpiar=()=>{guardarContacto();
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
-  $("#negocio").value="";$("#notas").value="";$("#entrega").value=""};
+  $("#negocio").value="";$("#notas").value="";document.querySelectorAll('input[name="pago"]').forEach(r=>r.checked=false);$("#entrega").value=""};
  // 1) Guardar en el panel y recibir el código de cliente (no se reintenta, para no duplicar el pedido)
  let cliente="";
  if(SHEET_URL){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),20000);
