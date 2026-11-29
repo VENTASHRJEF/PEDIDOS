@@ -20,6 +20,13 @@ function hoja_() {
   return sh;
 }
 
+/** Solo la dueña de la hoja puede ver el panel. */
+function esDuena_() {
+  var activo = Session.getActiveUser().getEmail();
+  return !!activo && activo === Session.getEffectiveUser().getEmail();
+}
+function exigirDuena_() { if (!esDuena_()) throw new Error('Acceso restringido'); }
+
 function txt_(v, max) { return String(v == null ? '' : v).slice(0, max || 500); }
 
 /** Recibe un pedido de la página pública. */
@@ -44,6 +51,7 @@ function doPost(e) {
 
 /** Muestra el panel privado. */
 function doGet() {
+  if (!esDuena_()) return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">Acceso restringido.</p>');
   hoja_();
   return HtmlService.createHtmlOutput(PANEL_HTML)
     .setTitle('Panel de pedidos')
@@ -52,6 +60,7 @@ function doGet() {
 
 /** Lista de pedidos para el panel (del más nuevo al más antiguo). */
 function obtenerPedidos() {
+  exigirDuena_();
   var sh = hoja_();
   var n = sh.getLastRow();
   if (n < 2) return [];
@@ -69,6 +78,7 @@ function obtenerPedidos() {
 
 /** Cambia el estado de un pedido. */
 function cambiarEstado(fila, pedido, estado) {
+  exigirDuena_();
   if (ESTADOS.indexOf(estado) < 0) throw new Error('Estado no válido');
   var sh = hoja_();
   if (String(sh.getRange(fila, 2).getValue()) !== String(pedido)) throw new Error('La lista cambió. Recarga el panel.');
