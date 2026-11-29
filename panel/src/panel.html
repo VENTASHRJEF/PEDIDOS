@@ -78,7 +78,7 @@ function pintar(){var q=$("#q").value.trim().toLowerCase();
  $("#filtros").innerHTML=f.map(function(x){return '<button class="chip" data-f="'+x[0]+'" aria-pressed="'+(filtro===x[0])+'">'+x[1]+' <b>'+(x[0]==="todos"?datos.length:cuenta(x[0]))+'</b></button>'}).join("");
  var vis=datos.filter(function(o){return (filtro==="todos"||o.estado===filtro)&&(!q||[o.pedido,o.negocio,o.productos,o.ciudad,o.cliente,o.ruc,o.razon].join(" ").toLowerCase().indexOf(q)>=0)});
  $("#lista").innerHTML=vis.length?vis.map(function(o){
-  var items=o.productos.split(" | ").map(function(p){return "<li>"+esc(p)+"</li>"}).join("");
+  var items=o.productos.split(" | ").map(function(p){return "<li>"+esc(p).replace(/https:\/\/[^\s<"]+/g,function(u){return '<a href="'+u+'" target="_blank" rel="noopener">Abrir PDF</a>'})+"</li>"}).join("");
   var acts=Object.keys(EST).filter(function(k){return k!==o.estado}).map(function(k){return '<button data-fila="'+o.fila+'" data-pedido="'+esc(o.pedido)+'" data-st="'+k+'">Marcar '+EST[k].toLowerCase()+'</button>'}).join("");
   var pc=o.notas.match(/Cr[eé]dito (\d+) d[ií]as \(PENDIENTE DE CONFIRMAR\)/);
   if(pc&&o.ruc)acts='<button class="aut" data-aut="'+pc[1]+' días" data-fila="'+o.fila+'" data-pedido="'+esc(o.pedido)+'" data-ruc="'+esc(o.ruc)+'">✓ Autorizar crédito '+pc[1]+' días</button>'+acts;

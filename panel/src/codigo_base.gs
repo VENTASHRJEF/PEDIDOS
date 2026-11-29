@@ -248,6 +248,71 @@ function menuConfigurarWhatsApp() {
   ui.alert('Listo. Te enviamos un mensaje de prueba a tu WhatsApp. Desde ahora te llegará un aviso con cada pedido.');
 }
 
+/* ================= Órdenes de compra que llegan por correo ================= */
+var OC_BUSQUEDA = 'subject:("orden de compra" OR "purchase order") has:attachment -label:OC-importada newer_than:60d';
+var OC_ETIQUETA = 'OC-importada';
+var OC_CARPETA = 'Órdenes de compra (pedidos)';
+
+/** Revisa Gmail y agrega cada orden de compra nueva como pedido "pendiente". Devuelve cuántas agregó. */
+function importarOrdenesCompra() {
+  var hilos = GmailApp.search(OC_BUSQUEDA, 0, 30);
+  if (!hilos.length) return 0;
+  var etiqueta = GmailApp.getUserLabelByName(OC_ETIQUETA) || GmailApp.createLabel(OC_ETIQUETA);
+  var carpetas = DriveApp.getFoldersByName(OC_CARPETA);
+  var carpeta = carpetas.hasNext() ? carpetas.next() : DriveApp.createFolder(OC_CARPETA);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  var n = 0;
+  try {
+    var sh = hoja_();
+    var ya = {};
+    if (sh.getLastRow() > 1) sh.getRange(2, C['Pedido'], sh.getLastRow() - 1, 1).getValues().forEach(function (r) { ya[String(r[0])] = 1; });
+    var clientes = leerClientes_().filas;
+    hilos.forEach(function (hilo) {
+      hilo.getMessages().forEach(function (m) {
+        var texto = m.getPlainBody() || '';
+        var asunto = m.getSubject() || '';
+        var num = (texto.match(/\bOC\d{4,}\b/) || asunto.match(/\bOC\d{4,}\b/) || [])[0] ||
+          ((texto.match(/(?:orden de compra|purchase order)\s*(?:n[o°º.]*)?\s*[:#]?\s*([A-Z0-9-]{4,})/i) || [])[1]) ||
+          ('OC-' + m.getId().slice(-6));
+        if (ya[num]) return;
+        var adj = m.getAttachments().filter(function (a) { return /pdf|image|sheet|excel|word/i.test(a.getContentType()) || /\.(pdf|xlsx?|docx?)$/i.test(a.getName()); });
+        var enlaces = adj.map(function (a) { var f = carpeta.createFile(a.copyBlob()).setName(num + ' - ' + a.getName()); return f.getUrl(); });
+        var de = String(m.getFrom());
+        var correo = ((de.match(/<([^>]+)>/) || [])[1] || de).trim().toLowerCase();
+        var cli = null;
+        clientes.forEach(function (c) { if (!cli && String(c[K.correo]).toLowerCase().split(/[\s,;]+/).indexOf(correo) >= 0) cli = c; });
+        if (!cli) {   // mismo dominio (ej. @sweets.ec)
+          var dom = correo.split('@')[1] || '';
+          if (/^(gmail|hotmail|outlook|yahoo|live|icloud)\./i.test(dom)) dom = '';
+          clientes.forEach(function (c) { if (!cli && dom && String(c[K.correo]).toLowerCase().indexOf('@' + dom) >= 0) cli = c; });
+        }
+        sh.getRange(sh.getLastRow() + 1, C['RUC / Cédula']).setNumberFormat('@');
+        sh.appendRow([
+          m.getDate(), num, 'pendiente', cli ? String(cli[K.codigo]) : '', cli ? soloNumeros_(cli[K.ruc]) : '',
+          txt_(cli ? cli[K.razon] : (de.replace(/<.*>/, '').trim() || correo), 200), 'Orden de compra (correo)',
+          cli ? txt_(cli[K.telefono], 60) : '', cli ? txt_(cli[K.ciudad], 80) : '', cli ? txt_(cli[K.entrega], 250) : '',
+          (enlaces.length ? enlaces.map(function (u) { return 'Ver orden de compra: ' + u; }).join(' | ') : 'Orden de compra sin adjunto: revisar el correo'),
+          txt_('Orden de compra por correo · ' + asunto, 1000), correo
+        ]);
+        ya[num] = 1; n++;
+      });
+      hilo.addLabel(etiqueta);
+    });
+  } finally { lock.releaseLock(); }
+  return n;
+}
+function menuImportarOC() {
+  var n = importarOrdenesCompra();
+  SpreadsheetApp.getUi().alert(n ? 'Se agregaron ' + n + ' orden(es) de compra a Pedidos.' : 'No hay órdenes de compra nuevas en tu correo.');
+}
+function menuActivarOC() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'importarOrdenesCompra') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('importarOrdenesCompra').timeBased().everyMinutes(15).create();
+  var n = importarOrdenesCompra();
+  SpreadsheetApp.getUi().alert('Listo: cada 15 minutos se revisará tu correo y las órdenes de compra aparecerán en Pedidos.' + (n ? ' Ahora se agregaron ' + n + '.' : ''));
+}
+
 /** Busca un cliente por RUC exacto para la página pública y devuelve sus datos para llenar el formulario. */
 function buscarCliente_(rucTexto) {
   var ruc = soloNumeros_(rucTexto);
@@ -379,6 +444,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Actualizar códigos de clientes', 'menuActualizar')
     .addItem('Configurar aviso de WhatsApp', 'menuConfigurarWhatsApp')
+    .addSeparator()
+    .addItem('Importar órdenes de compra del correo ahora', 'menuImportarOC')
+    .addItem('Activar importación automática (cada 15 min)', 'menuActivarOC')
     .addToUi();
   try { sincronizar_(); } catch (e) {}   // al abrir la hoja, pone al día códigos y teléfonos
 }
