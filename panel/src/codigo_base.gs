@@ -83,7 +83,18 @@ function esDuena_() {
 }
 function exigirDuena_() { if (!esDuena_()) throw new Error('Acceso restringido'); }
 
-function txt_(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 500); }
+function txt_(v, max) {
+  var t = String(v == null ? '' : v).trim().slice(0, max || 500);
+  return /^[=+\-@]/.test(t) ? "'" + t : t;   // "+593…" no debe tomarse como fórmula (#ERROR!)
+}
+
+/** Arregla celdas #ERROR! de teléfonos que empezaban con + (se habían guardado como fórmula). */
+function repararFormulas_(sh, col) {
+  var n = sh.getLastRow();
+  if (n < 2) return;
+  var rg = sh.getRange(2, col, n - 1, 1), f = rg.getFormulas();
+  f.forEach(function (x, i) { if (x[0]) sh.getRange(i + 2, col).setValue("'" + x[0].replace(/^=/, '')); });
+}
 function soloNumeros_(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
 
 /** Días de crédito autorizados (0 = sin crédito). */
@@ -238,7 +249,17 @@ function obtenerPedidos() {
   var sh = hoja_();
   var n = sh.getLastRow();
   if (n < 2) return [];
+  repararFormulas_(sh, C['Teléfono']);
+  var cli = leerClientes_();
+  repararFormulas_(cli.sh, 6);
   var vals = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues();
+  // Pone en cada pedido el código actual del cliente (por si el código cambió de formato)
+  var codigos = {};
+  cli.filas.forEach(function (c) { if (soloNumeros_(c[1])) codigos[soloNumeros_(c[1])] = String(c[0]); });
+  vals.forEach(function (r, i) {
+    var cod = codigos[soloNumeros_(r[4])];
+    if (cod && String(r[3]) !== cod) { r[3] = cod; sh.getRange(i + 2, C['Código cliente']).setValue(cod); }
+  });
   return vals.map(function (r, i) {
     return {
       fila: i + 2,
