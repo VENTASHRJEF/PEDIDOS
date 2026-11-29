@@ -130,10 +130,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       <legend>Forma de pago</legend>
       <label><input type="radio" name="pago" id="pago-1" value="Pago anticipado"> Pago anticipado</label>
       <label><input type="radio" name="pago" id="pago-2" value="Pago contra entrega"> Pago contra entrega</label>
-      <label class="credito" data-dias="8" hidden><input type="radio" name="pago" id="pago-3" value="Crédito 8 días"> Crédito 8 días</label>
-      <label class="credito" data-dias="15" hidden><input type="radio" name="pago" id="pago-4" value="Crédito 15 días"> Crédito 15 días</label>
-      <label class="credito" data-dias="30" hidden><input type="radio" name="pago" id="pago-5" value="Crédito 30 días"> Crédito 30 días</label>
-      <p class="sub" id="credito-nota" style="grid-column:1/-1;margin:0">El pago a crédito está disponible solo para clientes autorizados.</p>
+      <label class="credito" data-dias="8"><input type="radio" name="pago" id="pago-3" value="Crédito 8 días"> Crédito 8 días</label>
+      <label class="credito" data-dias="15"><input type="radio" name="pago" id="pago-4" value="Crédito 15 días"> Crédito 15 días</label>
+      <label class="credito" data-dias="30"><input type="radio" name="pago" id="pago-5" value="Crédito 30 días"> Crédito 30 días</label>
+      <p class="note warn" id="credito-nota" style="grid-column:1/-1;margin:0" hidden>Su crédito no está autorizado, está pendiente de confirmar.</p>
     </fieldset>
     <label>Comentario <small>(opcional)</small><input id="notas" placeholder="Horario de entrega, referencia, etc."></label>
     <div id="form-msg" hidden></div>
@@ -179,9 +179,10 @@ function msg(t,c){const m=$("#form-msg");m.textContent=t;m.className="note "+c;m
 /* --- cliente existente o nuevo --- */
 let clienteExistente=null,rucBuscado="";
 function mostrarCampos(v){$("#fac-campos").hidden=!v}
-function mostrarCredito(dias){let alguno=false;
- document.querySelectorAll(".pago .credito").forEach(l=>{const ok=dias>=+l.dataset.dias;l.hidden=!ok;if(!ok)l.querySelector("input").checked=false;alguno=alguno||ok});
- $("#credito-nota").hidden=alguno}
+let diasAutorizados=0;
+function creditoPendiente(){const r=document.querySelector('input[name="pago"]:checked');const l=r&&r.closest(".credito");return !!l&&+l.dataset.dias>diasAutorizados}
+function mostrarCredito(dias){diasAutorizados=dias;$("#credito-nota").hidden=!creditoPendiente()}
+document.addEventListener("change",e=>{if(e.target.name==="pago")mostrarCredito(diasAutorizados)});
 async function buscarRuc(){
  const ruc=$("#ruc").value.replace(/\D/g,"");const info=$("#cli-info");
  if(!(ruc.length===10||ruc.length===13)){info.hidden=true;clienteExistente=null;mostrarCampos(false);mostrarCredito(0);return}
@@ -229,13 +230,13 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const datos={_subject:`Nuevo pedido ${codigo} - ${negocio}`,_template:"table",_captcha:"false",
   "Pedido":codigo,"Enviado por":`${nombre} (${tipo})`,"Negocio":negocio,"Teléfono":$("#telefono").value.trim(),
   "Ciudad":$("#ciudad").value.trim(),"Dirección":$("#direccion").value.trim(),"Fecha de entrega":$("#entrega").value,
-  "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k&&x.k.c?` [${x.k.c}]`:"")).join(" | "),"Forma de pago":pago,"Notas":["Pago: "+pago,$("#notas").value.trim()].filter(Boolean).join(" · "),
+  "Productos":prods.map(x=>`${x.c||"?"} ${x.u} - ${x.p}`+(x.k&&x.k.c?` [${x.k.c}]`:"")).join(" | "),"Forma de pago":pago+(creditoPendiente()?" (PENDIENTE DE CONFIRMAR)":""),"Notas":["Pago: "+pago+(creditoPendiente()?" (PENDIENTE DE CONFIRMAR)":""),$("#notas").value.trim()].filter(Boolean).join(" · "),
   "Código cliente":"","RUC / Cédula":ruc,"Razón social":razon||(clienteExistente?clienteExistente.razon:""),"Dirección factura":dirfac,"Correo factura":correofac,
   "Tipo de cliente":clienteExistente?"Existente "+clienteExistente.cliente:"Nuevo"};
  const b=$("#send");b.disabled=true;b.textContent="Enviando…";
  const limpiar=()=>{guardarContacto();
   document.querySelectorAll("#lines .line").forEach((l,i)=>{if(i>1)l.remove();else{l.querySelector(".p").value="";l.querySelector(".c").value=""}});refreshTotal();
-  $("#negocio").value="";$("#notas").value="";document.querySelectorAll('input[name="pago"]').forEach(r=>r.checked=false);$("#entrega").value=""};
+  $("#negocio").value="";$("#notas").value="";document.querySelectorAll('input[name="pago"]').forEach(r=>r.checked=false);$("#credito-nota").hidden=true;$("#entrega").value=""};
  // 1) Guardar en el panel y recibir el código de cliente (no se reintenta, para no duplicar el pedido)
  let cliente="";
  if(SHEET_URL){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),20000);

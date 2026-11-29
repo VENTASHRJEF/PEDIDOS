@@ -103,10 +103,10 @@ function doPost(e) {
       cliente = codigoCliente_(d);
       var pago = String(d['Forma de pago'] || '');
       var pide = /cr[eé]dito/i.test(pago) ? diasCredito_(pago) : 0;
-      if (pide) {
+      if (pide && !/pendiente/i.test(pago)) {
         var info = buscarCliente_(d['RUC / Cédula']);
         if (!info.encontrado || !info.credito || pide > info.credito) {
-          d['Notas'] = String(d['Notas'] || '').replace(pago, pago + ' (NO AUTORIZADO, revisar)');
+          d['Notas'] = String(d['Notas'] || '').replace(pago, pago + ' (PENDIENTE DE CONFIRMAR)');
         }
       }
       hoja_().getRange('N:N').setNumberFormat('@');
