@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#1f4fd1">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Pedidos</title>
+<title>Pedidos HRJEF</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Pedidos HRJEF">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
 body{margin:0}[hidden]{display:none!important}
@@ -104,6 +108,10 @@ input[readonly]{background:var(--paper);color:var(--muted);border-style:dashed}
 </head>
 <body>
 <div class="wrap">
+  <div id="instalar" class="note ok" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap" hidden>
+    <span id="instalar-txt">📲 Instala la app de pedidos en tu celular o computadora.</span>
+    <span style="display:flex;gap:6px"><button type="button" class="btn" id="instalar-btn" style="padding:8px 14px">Instalar app</button><button type="button" class="btn ghost" id="instalar-no" style="padding:8px 12px" aria-label="Cerrar">✕</button></span>
+  </div>
   <header class="marca"><div class="fila"><img id="logo" src="logo.png?v=1" alt="Corporación HRJEF" onerror="this.remove()"><div class="marcas" aria-label="Marcas que distribuimos"><img src="heineken.png" alt="Heineken"><img src="amstel.png" alt="Amstel"></div></div><div><h1>Corporación HRJEF</h1><p class="sub">Hacer un pedido · Llena los datos y presiona Enviar. Tu pedido nos llega al instante.</p></div></header>
 <form id="v-nuevo" class="card" novalidate>
     <h2>Nuevo pedido</h2>
@@ -292,6 +300,17 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
   document.body.append(f);f.submit();return;
  }
  b.disabled=false;b.textContent="Enviar pedido"});
+// ===== App instalable =====
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+(()=>{const box=$("#instalar"),btn=$("#instalar-btn");let ev=null;
+ const instalada=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+ let oculto=false;try{oculto=localStorage.getItem("instalar-no")==="1"}catch(e){}
+ if(instalada||oculto)return;
+ $("#instalar-no").onclick=()=>{box.hidden=true;try{localStorage.setItem("instalar-no","1")}catch(e){}};
+ addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;box.hidden=false});
+ btn.onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice.catch(()=>{});ev=null;box.hidden=true};
+ if(/iphone|ipad|ipod/i.test(navigator.userAgent)){$("#instalar-txt").textContent="📲 Para instalar la app: toca Compartir ⬆️ y luego “Agregar a inicio”.";btn.hidden=true;box.hidden=false}
+ addEventListener("appinstalled",()=>{box.hidden=true})})();
 </script>
 </body>
 </html>
