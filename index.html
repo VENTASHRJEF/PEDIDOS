@@ -47,8 +47,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .seg input{width:auto}
 .seg label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .lines{display:flex;flex-direction:column;gap:8px}
-.line{display:grid;grid-template-columns:170px 1fr 80px 110px 36px;gap:8px;align-items:center}
-@media (max-width:620px){.line{grid-template-columns:1fr 1fr 36px;padding-bottom:10px;border-bottom:1px solid var(--line)}.line .cat,.line .p{grid-column:1/-1}}
+.line{display:grid;grid-template-columns:170px 1fr 160px 36px;gap:8px;align-items:center}
+@media (max-width:620px){.line{grid-template-columns:1fr 36px;padding-bottom:10px;border-bottom:1px solid var(--line)}.line .cat,.line .p{grid-column:1/-1}}
 .x{border:1px solid var(--line);background:none;border-radius:9px;height:42px;cursor:pointer;color:var(--muted);font-size:1.1rem}
 .btn{border:0;border-radius:10px;padding:12px 16px;font:600 1rem var(--f-body);cursor:pointer;background:var(--accent);color:#fff}
 :root[data-theme="dark"] .btn{color:#0f141b}
@@ -184,11 +184,10 @@ let lineN=0;
 function addLine(){const i=++lineN,el=document.createElement("div");el.className="line";
 el.innerHTML=`<select id="g-${i}" class="cat" aria-label="Categoría"><option value="">Categoría (todas)</option>${GRUPOS.map(g=>`<option>${esc(g)}</option>`).join("")}</select>
 <select id="p-${i}" class="p" aria-label="Producto"><option value="">Elige un producto…</option>${OPCIONES}</select>
-<input id="c-${i}" class="c" type="number" min="0" step="any" inputmode="decimal" placeholder="Cant." aria-label="Cantidad">
-<select id="u-${i}" class="u" aria-label="Unidad">${UNIDADES.map(u=>`<option>${u}</option>`).join("")}</select>
+<input id="c-${i}" class="c" type="number" min="0" step="any" inputmode="decimal" placeholder="Cantidad (unidades)" aria-label="Cantidad en unidades">
+<input type="hidden" class="u" value="unidades">
 <button type="button" class="x" aria-label="Quitar producto">×</button><div class="pr"></div>`;
 el.querySelector(".cat").onchange=e=>{const ps=el.querySelector(".p");ps.innerHTML=`<option value="">Elige un producto…</option>`+opcionesDe(e.target.value);refreshTotal()};
-el.querySelector(".p").addEventListener("change",e=>{const pr=byName.get(e.target.value.toLowerCase());if(pr)el.querySelector(".u").value=unidadDe(pr)});
 el.querySelector(".x").onclick=()=>{if($("#lines").children.length>1)el.remove()};$("#lines").append(el)}
 addLine();
 $("#add-line").onclick=()=>{addLine();$("#lines").lastElementChild.querySelector(".p").focus()};
