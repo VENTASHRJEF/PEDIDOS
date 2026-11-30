@@ -171,6 +171,7 @@ function reconstruir(){GRUPOS=[...new Set(CATALOGO.map(p=>p.g))];
   cat.innerHTML=`<option value="">Categoría (todas)</option>`+GRUPOS.map(g=>`<option>${esc(g)}</option>`).join("");cat.value=GRUPOS.includes(gv)?gv:"";
   ps.innerHTML=`<option value="">Elige un producto…</option>`+opcionesDe(cat.value);ps.value=byName.has(pv.toLowerCase())?pv:""});refreshTotal()}
 // Ícono por tipo de producto cuando no hay foto
+function unidadVenta(p){return /SIX PACK/i.test(p.n)?"six packs":/JABA/i.test(p.n)?"jabas":"unidades"}
 function iconoDe(p){const n=p.n.normalize("NFD").replace(/[̀-ͯ]/g,"");
  const L=[[/CERVEZA/,"🍺"],[/CLORO|DESINFECT|JABON/,"🧴"],[/ESCOBA/,"🧹"],[/ESTROPAJO|FIBRA|PANO|LIMPION/,"🧽"],[/FUNDA/,"🗑️"],[/GUANTE/,"🧤"],[/MASCARILLA/,"😷"],
   [/HIGIENICO|PANITOS/,"🧻"],[/ARCHIVADOR|SEPARADOR/,"🗂️"],[/GRAPA/,"📎"],[/CALCULADORA/,"🧮"],[/CINTA|CONTAC/,"🎀"],[/CUADERNO/,"📓"],[/ESFERO|MARCADOR/,"🖊️"],
@@ -181,7 +182,7 @@ const money=n=>"$"+n.toFixed(2);
  CATALOGO.forEach(p=>{const o=document.createElement("option");o.value=p.n;o.label=p.c;dl.append(o)});document.body.append(dl)})();
 function lineInfo(l){const p=byName.get(l.querySelector(".p").value.trim().toLowerCase());const c=Number(l.querySelector(".c").value)||0;return {p,c}}
 function refreshTotal(){let t=0,all=true;document.querySelectorAll("#lines .line").forEach(l=>{const {p,c}=lineInfo(l);const pr=l.querySelector(".pr");
- if(p){pr.innerHTML=(p.f?`<img class="foto" src="${esc(p.f)}" alt="" loading="lazy" onerror="this.remove()">`:`<span class="ico">${iconoDe(p)}</span>`)+`<span>Código ${esc(p.c||"")}`+(p.m?` · Pedido mínimo: ${p.m} unidades`:"")+`</span>`;t+=p.v*c}else{pr.textContent="";if(l.querySelector(".p").value.trim())all=false}});
+ if(p){pr.innerHTML=(p.f?`<img class="foto" src="${esc(p.f)}" alt="" loading="lazy" onerror="this.remove()">`:`<span class="ico">${iconoDe(p)}</span>`)+`<span>Código ${esc(p.c||"")}`+(p.m?` · Pedido mínimo: ${p.m} ${unidadVenta(p)}`:"")+`</span>`;t+=p.v*c}else{pr.textContent="";if(l.querySelector(".p").value.trim())all=false}});
  const el=document.querySelector("#total");el.hidden=true;el.querySelector("b").textContent=money(t);el.querySelector("small").textContent=all?"Valor referencial, sin IVA":"Valor referencial sin IVA, sin contar productos fuera de la lista"}
 document.addEventListener("input",e=>{if(e.target.closest("#lines"))refreshTotal()});
 document.addEventListener("click",e=>{if(e.target.closest("#lines .x"))setTimeout(refreshTotal)});
@@ -219,6 +220,7 @@ el.innerHTML=`<select id="g-${i}" class="cat" aria-label="Categoría"><option va
 <input type="hidden" class="u" value="unidades">
 <button type="button" class="x" aria-label="Quitar producto">×</button><div class="pr"></div>`;
 el.querySelector(".cat").onchange=e=>{const ps=el.querySelector(".p");ps.innerHTML=`<option value="">Elige un producto…</option>`+opcionesDe(e.target.value);refreshTotal()};
+el.querySelector(".p").addEventListener("change",e=>{const pr=byName.get(e.target.value.toLowerCase()),u=pr?unidadVenta(pr):"unidades";el.querySelector(".u").value=u;const c=el.querySelector(".c");c.placeholder=`Cantidad (${u})`;c.setAttribute("aria-label","Cantidad en "+u)});
 el.querySelector(".x").onclick=()=>{if($("#lines").children.length>1)el.remove()};$("#lines").append(el)}
 addLine();
 $("#add-line").onclick=()=>{addLine();$("#lines").lastElementChild.querySelector(".p").focus()};
@@ -268,7 +270,7 @@ $("#ruc").addEventListener("change",buscarRuc);
 function guardarContacto(){try{localStorage.setItem("contacto",JSON.stringify({ruc:$("#ruc").value.replace(/\D/g,""),vendedor:$("#vendedor").value}))}catch(e){}}
 try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c&&c.vendedor)$("#vendedor").value=c.vendedor;if(c&&c.ruc){$("#ruc").value=c.ruc;buscarRuc()}}catch(e){}
 $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
- const prods=[...document.querySelectorAll("#lines .line")].map(l=>({p:l.querySelector(".p").value.trim(),c:l.querySelector(".c").value,u:l.querySelector(".u").value,k:lineInfo(l).p})).filter(x=>x.p);
+ const prods=[...document.querySelectorAll("#lines .line")].map(l=>({p:l.querySelector(".p").value.trim(),c:l.querySelector(".c").value,u:(lineInfo(l).p?unidadVenta(lineInfo(l).p):"unidades"),k:lineInfo(l).p})).filter(x=>x.p);
  const ruc=$("#ruc").value.replace(/\D/g,""),razon=$("#razon").value.trim(),correofac=$("#correofac").value.trim().toLowerCase();
  if(!(ruc.length===10||ruc.length===13))return msg("El RUC debe tener 13 números y la cédula 10 números.","bad"),$("#ruc").focus();
  if(!clienteExistente&&!rucBuscado){await buscarRuc();return msg("Revisa tus datos de factura y vuelve a presionar Enviar.","warn")}
@@ -279,7 +281,7 @@ $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const pago=(document.querySelector('input[name="pago"]:checked')||{}).value||"";
  if(!pago)return msg("Elige la forma de pago.","bad"),$("#pago").scrollIntoView({block:"center"});
  if(prods.some(x=>!(Number(x.c)>0)))return msg("Escribe la cantidad de cada producto.","bad");
- const bajo=prods.find(x=>x.k&&x.k.m&&Number(x.c)<x.k.m);if(bajo)return msg(`El pedido mínimo de ${bajo.p} es ${bajo.k.m} unidades.`,"bad");
+ const bajo=prods.find(x=>x.k&&x.k.m&&Number(x.c)<x.k.m);if(bajo)return msg(`El pedido mínimo de ${bajo.p} es ${bajo.k.m} ${unidadVenta(bajo.k)}.`,"bad");
  const vendedor=$("#vendedor").value;
  if(!vendedor)return msg("Elige el vendedor.","bad"),$("#vendedor").focus();
  const codigo="P-"+Date.now().toString(36).slice(-5).toUpperCase();
