@@ -93,7 +93,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .ruc-row .btn{padding:10px 16px}
 .linkbtn{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:0}
 input[readonly]{background:var(--paper);color:var(--muted);border-style:dashed}
-.marca{display:flex;align-items:center;gap:14px}.marca img{height:72px;width:auto;max-width:110px;object-fit:contain;border-radius:10px;flex:none}
+.marca{display:block}.marca .fila{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}#logo{height:72px;width:auto;max-width:110px;object-fit:contain;border-radius:10px;flex:none}.marcas{display:flex;align-items:center;gap:6px}.marcas small{font-size:.7rem;color:var(--muted);margin-right:2px}.marcas img{width:40px;height:40px;object-fit:contain;border-radius:50%;background:#fff}
 #confirmar{border:0;border-radius:14px;padding:0;max-width:min(480px,calc(100vw - 32px));width:100%}
 #confirmar::backdrop{background:rgba(0,0,0,.45)}
 #confirmar .in{padding:20px;display:grid;gap:12px}#confirmar h2{margin:0;font-size:1.15rem}
@@ -104,7 +104,7 @@ input[readonly]{background:var(--paper);color:var(--muted);border-style:dashed}
 </head>
 <body>
 <div class="wrap">
-  <header class="marca"><img id="logo" src="logo.png?v=1" alt="" onerror="this.remove()"><div><h1>Corporación HRJEF</h1><p class="sub">Hacer un pedido · Llena los datos y presiona Enviar. Tu pedido nos llega al instante.</p></div></header>
+  <header class="marca"><div class="fila"><img id="logo" src="logo.png?v=1" alt="Corporación HRJEF" onerror="this.remove()"><div class="marcas" aria-label="Marcas que distribuimos"><small>Distribuimos</small><img src="heineken.png" alt="Heineken"><img src="amstel.png" alt="Amstel"></div></div><div><h1>Corporación HRJEF</h1><p class="sub">Hacer un pedido · Llena los datos y presiona Enviar. Tu pedido nos llega al instante.</p></div></header>
 <form id="v-nuevo" class="card" novalidate>
     <h2>Nuevo pedido</h2>
     <div class="ruc-row">
