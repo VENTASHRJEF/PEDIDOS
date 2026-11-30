@@ -357,15 +357,73 @@ function ocultarTexto_(t) { return t ? t.slice(0, 12) + (t.length > 12 ? '…' :
 
 /** Muestra el panel privado, o responde la búsqueda de cliente por RUC. */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.productos) {
+    return ContentService.createTextOutput(JSON.stringify(productosPublicos_())).setMimeType(ContentService.MimeType.JSON);
+  }
+  if (e && e.parameter && e.parameter.historial) {
+    Utilities.sleep(500);
+    return ContentService.createTextOutput(JSON.stringify(historialCliente_(e.parameter.historial, e.parameter.correo))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (e && e.parameter && e.parameter.ruc) {
     Utilities.sleep(300);
     return ContentService.createTextOutput(JSON.stringify(buscarCliente_(e.parameter.ruc))).setMimeType(ContentService.MimeType.JSON);
   }
   if (!esDuena_()) return HtmlService.createHtmlOutput('<p style="font-family:sans-serif;padding:24px">Acceso restringido.</p>');
-  hoja_(); hojaClientes_();
+  hoja_(); hojaClientes_(); hojaProductos_();
   return HtmlService.createHtmlOutput(PANEL_HTML)
     .setTitle('Panel de pedidos')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* ================= Hoja Productos (disponible, foto, mínimo) ================= */
+var HOJA_PRODUCTOS = 'Productos';
+var COL_PRODUCTOS = ['Código', 'Categoría', 'Nombre', 'Disponible', 'Foto (enlace)', 'Mínimo (unidades)'];
+function hojaProductos_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(HOJA_PRODUCTOS);
+  if (!sh) {
+    sh = ss.insertSheet(HOJA_PRODUCTOS);
+    sh.getRange(1, 1, 1, COL_PRODUCTOS.length).setValues([COL_PRODUCTOS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    var filas = CATALOGO_INICIAL.map(function (p) { return [p.c, p.g, p.n, 'SÍ', '', '']; });
+    if (filas.length) sh.getRange(2, 1, filas.length, COL_PRODUCTOS.length).setValues(filas);
+    sh.getRange(2, 4, Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['SÍ', 'NO'], true).build());
+    sh.setColumnWidth(3, 420); sh.setColumnWidth(5, 260);
+  }
+  return sh;
+}
+/** Convierte un enlace de Google Drive en un enlace directo de imagen. */
+function enlaceFoto_(u) {
+  u = String(u || '').trim();
+  var m = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/);
+  if (m) return 'https://lh3.googleusercontent.com/d/' + m[1] + '=w400';
+  return /^https:\/\//.test(u) ? u : '';
+}
+/** Lista pública de productos disponibles para la página (sin precios). */
+function productosPublicos_() {
+  var sh = hojaProductos_(), n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, COL_PRODUCTOS.length).getValues()
+    .filter(function (r) { return String(r[2]).trim() && !/^no$/i.test(String(r[3]).trim()); })
+    .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase(), v: 0, f: enlaceFoto_(r[4]), m: Number(r[5]) || 0 }; });
+}
+
+/* ================= Historial para el cliente (RUC + correo registrado) ================= */
+function historialCliente_(rucTexto, correo) {
+  var ruc = soloNumeros_(rucTexto);
+  correo = String(correo || '').trim().toLowerCase();
+  if ((ruc.length !== 10 && ruc.length !== 13) || !correo) return { ok: false };
+  var cli = leerClientes_().filas.filter(function (r) { return soloNumeros_(r[K.ruc]) === ruc; })[0];
+  var registrados = cli ? String(cli[K.correo]).toLowerCase().split(/[\s,;]+/) : [];
+  if (!cli || registrados.indexOf(correo) < 0) return { ok: false };   // mismo mensaje si no existe o no coincide
+  var sh = hoja_(), n = sh.getLastRow();
+  if (n < 2) return { ok: true, pedidos: [] };
+  var lista = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues()
+    .filter(function (r) { return soloNumeros_(r[C['RUC / Cédula'] - 1]) === ruc; })
+    .map(function (r) { return { pedido: String(r[C['Pedido'] - 1]), fecha: r[0] instanceof Date ? r[0].getTime() : null, estado: String(r[C['Estado'] - 1] || 'pendiente') }; })
+    .reverse().slice(0, 15);
+  return { ok: true, pedidos: lista };
 }
 
 /** Lista de pedidos para el panel (del más nuevo al más antiguo). */
@@ -523,6 +581,7 @@ function onOpen() {
     .addItem('Importar órdenes de compra del correo ahora', 'menuImportarOC')
     .addItem('Activar automáticos (órdenes de compra y alertas)', 'menuActivarOC')
     .addToUi();
+  try { hojaProductos_(); } catch (e) {}
   try { sincronizar_(); } catch (e) {}   // al abrir la hoja, pone al día códigos y teléfonos
 }
 function menuActualizar() {
