@@ -302,8 +302,7 @@ function importarOrdenesCompra() {
         ya[num] = 1; n++;
         if (m.getDate().getTime() > desde && !/@corporacionhrjef\.org$/i.test(correo)) {
           try {
-            m.reply('Estimados ' + (cli ? cli[K.razon] : 'señores') + ':\n\nRecibimos su orden de compra ' + num + '. ' +
-              'Será entregada en un plazo de 3 días.\n\nGracias por su compra.\nCorporación HRJEF - Tú lo pides, nosotros te lo llevamos\n' + CORREO_VENTAS,
+            m.reply(textoOC_('recibida', num),
               { name: 'Corporación HRJEF' });
           } catch (e) {}
         }
@@ -431,7 +430,7 @@ function avisarEstadoCliente_(r, estado) {
     var hilos = GmailApp.search('"' + pedido + '" label:' + OC_ETIQUETA, 0, 1);
     if (hilos.length) {
       var msgs = hilos[0].getMessages();
-      msgs[msgs.length - 1].reply(cuerpo.replace('Tu pedido', 'Su orden de compra').replace('Hola', 'Estimados').replace('tu compra', 'su compra').replace('tienes', 'tiene').replace('responde', 'responda'),
+      msgs[msgs.length - 1].reply(textoOC_(estado, pedido),
         { name: 'Corporación HRJEF' });
       return;
     }
@@ -439,6 +438,13 @@ function avisarEstadoCliente_(r, estado) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) return;
   MailApp.sendEmail({ to: para, subject: (estado === 'proceso' ? 'Tu pedido ' + pedido + ' está en camino' : 'Tu pedido ' + pedido + ' fue entregado') + ' - Corporación HRJEF',
     body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+}
+
+/** Textos aprobados por Jessica para clientes que envían orden de compra por correo. */
+function textoOC_(etapa, oc) {
+  if (etapa === 'recibida') return 'Estimado cliente: confirmamos la recepción de su Orden de Compra N.º ' + oc + '. Su pedido ya está registrado y será despachado en un plazo máximo de 3 días hábiles. Agradecemos su confianza.\n\nCorporación HRJEF S.A.S. – Tú lo pides, nosotros te lo llevamos.';
+  if (etapa === 'proceso') return 'Estimado cliente: su Orden de Compra N.º ' + oc + ' ya fue despachada y está en camino. Por favor tenga lista la recepción de la mercadería.\n\nCorporación HRJEF S.A.S.';
+  return 'Estimado cliente: su Orden de Compra N.º ' + oc + ' fue entregada con éxito. Gracias por preferirnos, quedamos atentos a su próximo pedido.\n\nCorporación HRJEF S.A.S.';
 }
 
 /** Resumen diario a ventas@: pedidos con más de 3 días en "pendiente" (cada pedido se avisa una sola vez). */
