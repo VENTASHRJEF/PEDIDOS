@@ -131,7 +131,7 @@ input[readonly]{background:var(--paper);color:var(--muted);border-style:dashed}
       <label class="credito" data-dias="8"><input type="radio" name="pago" id="pago-3" value="Crédito 8 días"> Crédito 8 días</label>
       <label class="credito" data-dias="15"><input type="radio" name="pago" id="pago-4" value="Crédito 15 días"> Crédito 15 días</label>
       <label class="credito" data-dias="30"><input type="radio" name="pago" id="pago-5" value="Crédito 30 días"> Crédito 30 días</label>
-      <p class="note warn" id="credito-nota" style="grid-column:1/-1;margin:0" hidden>Su crédito no está autorizado, está pendiente de confirmar.<br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="https://forms.gle/GdLRk2Y3DyqScrLG8" target="_blank" rel="noopener">Solicitar crédito</a></p>
+      <p class="note warn" id="credito-nota" style="grid-column:1/-1;margin:0" hidden>Su crédito no está autorizado, está pendiente de confirmar.<br><a class="btn" style="display:inline-block;margin-top:8px;text-decoration:none" href="https://forms.gle/GdLRk2Y3DyqScrLG8" target="_blank" rel="noopener">Solicitar crédito</a><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="user-select:all;word-break:break-all">https://forms.gle/GdLRk2Y3DyqScrLG8</span><button type="button" class="btn ghost" id="copiar-credito" style="padding:6px 12px">Copiar enlace</button></span></p>
     </fieldset>
     <label>Comentario <small>(opcional)</small><input id="notas" placeholder="Horario de entrega, referencia, etc."></label>
     <div id="form-msg" hidden></div>
@@ -200,6 +200,10 @@ const CAMPOS_CLIENTE=["razon","telefono","ciudad","direccion","correofac"];
 function bloquear(v){CAMPOS_CLIENTE.forEach(k=>$("#"+k).readOnly=v)}
 let diasAutorizados=0;
 function creditoPendiente(){const r=document.querySelector('input[name="pago"]:checked');const l=r&&r.closest(".credito");return !!l&&+l.dataset.dias>diasAutorizados}
+document.addEventListener("click",async e=>{if(e.target.id!=="copiar-credito")return;const b=e.target,u="https://forms.gle/GdLRk2Y3DyqScrLG8";
+ const t=document.createElement("textarea");t.value=u;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();let ok=false;try{ok=document.execCommand("copy")}catch(_){}t.remove();
+ if(!ok&&navigator.clipboard)navigator.clipboard.writeText(u).catch(()=>{});
+ b.textContent="¡Copiado!";setTimeout(()=>b.textContent="Copiar enlace",2000)});
 function mostrarCredito(dias){diasAutorizados=dias;$("#credito-nota").hidden=!creditoPendiente()}
 document.addEventListener("change",e=>{if(e.target.name==="pago")mostrarCredito(diasAutorizados)});
 async function buscarRuc(){
