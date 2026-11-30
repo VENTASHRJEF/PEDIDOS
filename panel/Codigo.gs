@@ -440,6 +440,11 @@ function avisarEstadoCliente_(r, estado) {
     body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
 }
 
+/** Ejecútala una vez desde el editor (botón ▶ Ejecutar) para dar permiso de enviar correos; manda una prueba a ventas@. */
+function probarCorreo() {
+  MailApp.sendEmail({ to: CORREO_VENTAS, subject: 'Prueba de correo del panel de pedidos', body: 'Si te llegó este correo, los avisos a clientes ya funcionan. ✅\nCorreos que aún puedes enviar hoy: ' + MailApp.getRemainingDailyQuota(), name: 'Corporación HRJEF' });
+}
+
 /** Textos aprobados por Jessica para clientes que envían orden de compra por correo. */
 function textoOC_(etapa, oc) {
   if (etapa === 'recibida') return 'Estimado cliente: confirmamos la recepción de su Orden de Compra N.º ' + oc + '. Su pedido ya está registrado y será despachado en un plazo máximo de 3 días hábiles. Agradecemos su confianza.\n\nCorporación HRJEF S.A.S. – Tú lo pides, nosotros te lo llevamos.';
