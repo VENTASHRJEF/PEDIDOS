@@ -153,7 +153,7 @@ function guardarCliente_(c, esPedido) {
   var sh = datos.sh;
   var i = buscarFila_(datos, ruc);
   var nuevos = {};
-  nuevos[K.razon] = txt_(c.razon, 200); nuevos[K.correo] = txt_(c.correo, 120); nuevos[K.telefono] = txt_(c.telefono, 60);
+  nuevos[K.razon] = txt_(c.razon, 200); nuevos[K.correo] = txt_(c.correo, 120).toLowerCase(); nuevos[K.telefono] = txt_(c.telefono, 60);
   nuevos[K.ciudad] = txt_(c.ciudad, 80); nuevos[K.entrega] = txt_(c.dirEntrega, 250);
   if (c.credito != null && OPC_CREDITO.indexOf(c.credito) >= 0) nuevos[K.credito] = c.credito;
   var fila;
@@ -215,7 +215,7 @@ function doPost(e) {
 /** Envía al cliente una copia de su pedido (desde tu cuenta de Google; las respuestas llegan a ventas@). */
 var CORREO_VENTAS = 'ventas@corporacionhrjef.org';
 function enviarCopiaCliente_(d, cliente) {
-  var para = String(d['Correo factura'] || '').trim();
+  var para = String(d['Correo factura'] || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) return;
   var prods = String(d['Productos'] || '').split(' | ');
   var cuerpo = 'Hola ' + (d['Razón social'] || '') + ',\n\nRecibimos tu pedido ' + d['Pedido'] + '. Estos son los detalles:\n\n' +

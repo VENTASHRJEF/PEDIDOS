@@ -234,7 +234,7 @@ function guardarContacto(){try{localStorage.setItem("contacto",JSON.stringify({r
 try{const c=JSON.parse(localStorage.getItem("contacto")||"null");if(c&&c.vendedor)$("#vendedor").value=c.vendedor;if(c&&c.ruc){$("#ruc").value=c.ruc;buscarRuc()}}catch(e){}
 $("#v-nuevo").addEventListener("submit",async e=>{e.preventDefault();
  const prods=[...document.querySelectorAll("#lines .line")].map(l=>({p:l.querySelector(".p").value.trim(),c:l.querySelector(".c").value,u:l.querySelector(".u").value,k:lineInfo(l).p})).filter(x=>x.p);
- const ruc=$("#ruc").value.replace(/\D/g,""),razon=$("#razon").value.trim(),correofac=$("#correofac").value.trim();
+ const ruc=$("#ruc").value.replace(/\D/g,""),razon=$("#razon").value.trim(),correofac=$("#correofac").value.trim().toLowerCase();
  if(!(ruc.length===10||ruc.length===13))return msg("El RUC debe tener 13 números y la cédula 10 números.","bad"),$("#ruc").focus();
  if(!clienteExistente&&!rucBuscado){await buscarRuc();return msg("Revisa tus datos de factura y vuelve a presionar Enviar.","warn")}
  const pidiendoDatos=!$("#fac-campos").hidden;
