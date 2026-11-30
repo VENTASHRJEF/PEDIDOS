@@ -223,7 +223,7 @@ function enviarCopiaCliente_(d, cliente) {
     prods.map(function (x) { return '  • ' + x; }).join('\n') + '\n\n' +
     'Forma de pago: ' + (d['Forma de pago'] || '') + '\n' + (d['Vendedor'] ? 'Vendedor: ' + d['Vendedor'] + '\n' : '') +
     (cliente ? 'Tu código de cliente: ' + cliente + '\n' : '') +
-    (/PENDIENTE DE CONFIRMAR/.test(String(d['Forma de pago'] || '') + String(d['Notas'] || '')) ? '\nTu crédito aún no está autorizado. Puedes solicitarlo aquí: ' + SOLICITUD_CREDITO + '\n' : '') +
+    (/PENDIENTE DE CONFIRMAR/.test(String(d['Forma de pago'] || '') + String(d['Notas'] || '')) ? '\nTu crédito aún no está autorizado. Para que su crédito sea aprobado, es indispensable completar el formulario de Solicitud de Crédito. Nuestro equipo revisará su información y le confirmará la aprobación.\nSolicitud de Crédito: ' + SOLICITUD_CREDITO + '\n' : '') +
     '\nTiempo de entrega: tu pedido será entregado en un plazo de 3 días.\nSi tienes alguna duda, responde a este correo.\n\nGracias por tu compra.\nCorporación HRJEF - Tú lo pides, nosotros te lo llevamos\n' + CORREO_VENTAS;
   MailApp.sendEmail({ to: para, subject: 'Confirmación de tu pedido ' + d['Pedido'] + ' - Corporación HRJEF', body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
 }
