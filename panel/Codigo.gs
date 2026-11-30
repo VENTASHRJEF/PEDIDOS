@@ -204,7 +204,7 @@ function doPost(e) {
         txt_(d['Notas'], 1000), txt_(d['Correo factura'], 120)
       ]);
     } finally { lock.releaseLock(); }
-    try { enviarCopiaCliente_(d, cliente); } catch (e) {}   // si falla el correo, el pedido igual queda guardado
+    try { enviarCopiaCliente_(d, cliente); } catch (e) { console.error('No se pudo enviar la confirmación: ' + e); }   // el pedido igual queda guardado
     try { avisarWhatsApp_(d, cliente); } catch (e) {}
     return ContentService.createTextOutput(JSON.stringify({ ok: true, cliente: cliente })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
@@ -217,7 +217,8 @@ var CORREO_VENTAS = 'ventas@corporacionhrjef.org';
 var SOLICITUD_CREDITO = 'https://forms.gle/GdLRk2Y3DyqScrLG8';
 function enviarCopiaCliente_(d, cliente) {
   var para = String(d['Correo factura'] || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) return;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) { console.warn('Pedido ' + d['Pedido'] + ' sin correo válido: "' + para + '"'); return; }
+  console.log('Enviando confirmación de ' + d['Pedido'] + ' a ' + para);
   var prods = String(d['Productos'] || '').split(' | ');
   var cuerpo = 'Hola ' + (d['Razón social'] || '') + ',\n\nRecibimos tu pedido ' + d['Pedido'] + '. Estos son los detalles:\n\n' +
     prods.map(function (x) { return '  • ' + x; }).join('\n') + '\n\n' +
