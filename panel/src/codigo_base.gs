@@ -85,7 +85,8 @@ function esDuena_() {
   var activo = Session.getActiveUser().getEmail();
   return !!activo && activo === Session.getEffectiveUser().getEmail();
 }
-function exigirDuena_() { if (!esDuena_()) throw new Error('Acceso restringido'); }
+var CLAVE_OK_ = false;   // true solo durante una llamada de la app que trajo la clave correcta
+function exigirDuena_() { if (!CLAVE_OK_ && !esDuena_()) throw new Error('Acceso restringido'); }
 
 function txt_(v, max) {
   var t = String(v == null ? '' : v).trim().slice(0, max || 500);
@@ -175,6 +176,7 @@ function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d._tipo === 'credito') return guardarSolicitudCredito(d);
+    if (d._tipo === 'compras') return responderCompras_(d);
     if (!d['Pedido'] || !d['Productos']) throw new Error('Pedido incompleto');
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -567,6 +569,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar órdenes de compra del correo ahora', 'menuImportarOC')
     .addItem('Activar automáticos (órdenes de compra y alertas)', 'menuActivarOC')
+    .addSeparator()
+    .addItem('Poner clave de Compras para la app', 'menuClaveCompras')
     .addToUi();
   try { hojaProductos_(); } catch (e) {}
   try { sincronizar_(); } catch (e) {}   // al abrir la hoja, pone al día códigos y teléfonos
@@ -853,5 +857,53 @@ function estadoOC(num, estado) {
   if (['Recibida', 'Anulada', 'Enviada'].indexOf(estado) < 0) throw new Error('Estado no válido');
   var sh = hojaSimple_('Órdenes de compra a proveedores', COL_OCP), fs = filas_(sh, COL_OCP.length);
   for (var i = 0; i < fs.length; i++) if (String(fs[i][1]) === num) { sh.getRange(i + 2, 3).setValue(estado); return true; }
+  throw new Error('No encontré la orden ' + num);
+}
+
+
+// ===== Compras desde la app (compras.html): protegido con clave =====
+function hashClave_(clave) {
+  var p = PropertiesService.getScriptProperties(), sal = p.getProperty('CLAVE_SAL');
+  if (!sal) { sal = Utilities.getUuid(); p.setProperty('CLAVE_SAL', sal); }
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + '|' + String(clave), Utilities.Charset.UTF_8));
+}
+function menuClaveCompras() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Clave de Compras', 'Escriba la clave para entrar a Compras y Proveedores desde la app (mínimo 8 caracteres, letras y números). No la comparta.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var c = r.getResponseText().trim();
+  if (c.length < 8) { ui.alert('La clave debe tener al menos 8 caracteres. No se cambió.'); return; }
+  PropertiesService.getScriptProperties().setProperty('CLAVE_COMPRAS', hashClave_(c));
+  CacheService.getScriptCache().remove('clave_fallos');
+  ui.alert('Listo. Esa es su clave para entrar a Compras desde la app. Si la olvida, póngala de nuevo desde este menú.');
+}
+var ACCIONES_COMPRAS = { obtenerCompras: obtenerCompras, guardarProveedor: guardarProveedor, guardarOC: guardarOC,
+  enviarOC: enviarOC, estadoOC: estadoOC, guardarDatosEmpresa: guardarDatosEmpresa, pdfOC: pdfOC };
+function responderCompras_(d) {
+  var json = function (o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); };
+  var cache = CacheService.getScriptCache(), fallos = Number(cache.get('clave_fallos')) || 0;
+  if (fallos >= 5) return json({ ok: false, clave: true, error: 'Demasiados intentos con clave incorrecta. Espere 15 minutos.' });
+  var guardada = PropertiesService.getScriptProperties().getProperty('CLAVE_COMPRAS');
+  if (!guardada) return json({ ok: false, clave: true, error: 'Todavía no hay clave. Póngala en la hoja: menú Pedidos → Poner clave de Compras para la app.' });
+  if (!d.clave || hashClave_(d.clave) !== guardada) {
+    cache.put('clave_fallos', String(fallos + 1), 900);
+    Utilities.sleep(800);
+    return json({ ok: false, clave: true, error: 'Clave incorrecta.' });
+  }
+  var f = ACCIONES_COMPRAS.hasOwnProperty(d.accion) ? ACCIONES_COMPRAS[d.accion] : null;
+  if (!f) return json({ ok: false, error: 'Acción no permitida' });
+  CLAVE_OK_ = true;
+  try { return json({ ok: true, v: f.apply(null, Array.isArray(d.args) ? d.args : []) }); }
+  catch (err) { return json({ ok: false, error: String(err.message || err) }); }
+  finally { CLAVE_OK_ = false; }
+}
+/** PDF de una OC en base64 (para verlo desde la app sin entrar a Drive). */
+function pdfOC(num) {
+  exigirDuena_();
+  var fs = filas_(hojaSimple_('Órdenes de compra a proveedores', COL_OCP), COL_OCP.length);
+  for (var i = 0; i < fs.length; i++) if (String(fs[i][1]) === num) {
+    var b = DriveApp.getFileById(idDrive_(fs[i][15])).getBlob();
+    return { nombre: num + ' - ' + fs[i][4] + '.pdf', datos: Utilities.base64Encode(b.getBytes()) };
+  }
   throw new Error('No encontré la orden ' + num);
 }

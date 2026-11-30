@@ -8,3 +8,39 @@ idx = (here.parent / 'index.html').read_text(encoding='utf-8')
 cat = re.search(r'(?:const|let) CATALOGO=(\[.*?\]);\n', idx).group(1)
 (here / 'Codigo.gs').write_text(base.rstrip() + '\n\n// Lista inicial para crear la hoja Productos (solo se usa la primera vez)\nvar CATALOGO_INICIAL = ' + cat + ';\n\nvar PANEL_HTML = ' + json.dumps(html, ensure_ascii=False) + ';\n', encoding='utf-8')
 print('ok')
+
+# Página de la app (compras.html): el mismo panel de Compras/Proveedores, pero entra con clave y habla con el servidor por internet
+sheet_url = re.search(r'const SHEET_URL="([^"]+)"', idx).group(1)
+shim = '''<script>
+var MODO_APP=true,SHEET_URL=%s,CLAVE="";
+var ACC=["obtenerCompras","guardarProveedor","guardarOC","enviarOC","estadoOC","guardarDatosEmpresa","pdfOC"];
+function llamar(a,args){return fetch(SHEET_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({_tipo:"compras",clave:CLAVE,accion:a,args:args})}).then(function(r){return r.json()})}
+function runner(s,f){var r={withSuccessHandler:function(x){return runner(x,f)},withFailureHandler:function(x){return runner(s,x)}};
+ ACC.forEach(function(a){r[a]=function(){llamar(a,[].slice.call(arguments)).then(function(j){if(j.ok)s&&s(j.v);else{if(j.clave)salir(j.error);f&&f({message:j.error})}})
+  .catch(function(){f&&f({message:"No hay conexión. Revise su internet e intente de nuevo."})})}});return r}
+var google={script:{run:runner()}};
+function guardada(){try{return localStorage.getItem("compras-clave")||sessionStorage.getItem("compras-clave")||""}catch(e){return ""}}
+function salir(m){CLAVE="";try{localStorage.removeItem("compras-clave");sessionStorage.removeItem("compras-clave")}catch(e){}
+ document.getElementById("login").hidden=false;document.getElementById("app").hidden=true;document.getElementById("l-msg").textContent=m||"";document.getElementById("l-clave").value=""}
+window.iniciarApp=function(){document.getElementById("t-ped").hidden=document.getElementById("t-cli").hidden=true;document.querySelector("h1").textContent="Compras HRJEF";
+ document.getElementById("upd").textContent="Solo administración";document.getElementById("upd").insertAdjacentHTML("beforebegin",'<p class="sub"><a href="./" style="color:var(--accent)">Ir a pedidos</a> · <a href="#" id="salir" style="color:var(--accent)">Salir</a></p>');
+ document.getElementById("salir").onclick=function(e){e.preventDefault();salir("Sesión cerrada.")};
+ var entrar=function(c,rec){var b=document.getElementById("l-btn"),m=document.getElementById("l-msg");CLAVE=c;b.disabled=true;m.textContent="Revisando…";
+  llamar("obtenerCompras",[]).then(function(j){b.disabled=false;if(!j.ok){CLAVE="";m.textContent=j.error;document.getElementById("login").hidden=false;return}
+   try{(rec?localStorage:sessionStorage).setItem("compras-clave",c)}catch(e){}
+   m.textContent="";document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;vista("com")}).catch(function(){b.disabled=false;CLAVE="";m.textContent="No hay conexión. Intente de nuevo."})};
+ document.getElementById("f-login").onsubmit=function(e){e.preventDefault();var c=document.getElementById("l-clave").value;if(c)entrar(c,document.getElementById("l-rec").checked)};
+ var g=guardada();if(g)entrar(g,!!(function(){try{return localStorage.getItem("compras-clave")}catch(e){}})())};
+</script>''' % json.dumps(sheet_url)
+login = '''<div id="login" class="wrap" style="max-width:420px;padding-top:12vh"><form class="card" id="f-login">
+<img src="logo.png?v=1" alt="Corporación HRJEF" style="height:64px;width:auto;align-self:flex-start;border-radius:10px">
+<h2>Compras y proveedores</h2><p class="sub">Solo administración. Escriba su clave.</p>
+<label>Clave<input id="l-clave" type="password" autocomplete="current-password" required></label>
+<label style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="l-rec" style="width:auto"> Recordar en este teléfono</label>
+<p class="sub err" id="l-msg"></p><button class="btn" id="l-btn" type="submit">Entrar</button>
+<a href="./" class="sub" style="color:var(--accent)">← Volver a hacer pedidos</a></form></div>'''
+page = html.replace('<head><meta charset="utf-8">', '<head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<meta name="robots" content="noindex">\n<title>Compras HRJEF</title>\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon-192.png">', 1)
+page = page.replace('<body><div class="wrap">', '<body>' + login + '\n<div class="wrap" id="app" hidden>', 1)
+page = page.replace('</div>\n<script>', '</div>\n' + shim + '\n<script>', 1)
+(here.parent / 'compras.html').write_text('<!-- Generado por panel/build.py desde panel/src/panel.html; no editar a mano -->\n' + page, encoding='utf-8')
+print('compras.html ok')

@@ -178,9 +178,13 @@ function unidad(n){return /SIX PACK/i.test(n)?"six packs":/JABA/i.test(n)?"jabas
 function cargarCompras(){$("#lista-oc").innerHTML=$("#lista-prv").innerHTML='<div class="empty">Cargando…</div>';
  google.script.run.withSuccessHandler(function(d){C=d;pintarOC();pintarProv();$("#e-ruc").value=d.empresa.ruc;$("#e-tel").value=d.empresa.telefono;$("#e-dir").value=d.empresa.direccion;if(!d.empresa.ruc)$("#empresa").open=true})
  .withFailureHandler(function(e){$("#lista-oc").innerHTML=$("#lista-prv").innerHTML='<div class="empty err">'+esc(e.message)+'</div>'}).obtenerCompras()}
+function verPdf(oc,b){if(b){b.disabled=true;b.textContent="Abriendo…"}
+ google.script.run.withSuccessHandler(function(r){var bin=atob(r.datos),u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  var u=URL.createObjectURL(new Blob([u8],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=r.nombre;a.target="_blank";document.body.appendChild(a);a.click();a.remove();
+  if(b){b.disabled=false;b.textContent="Ver PDF"}}).withFailureHandler(function(err){if(b){b.disabled=false;b.textContent="Ver PDF"}estado(err.message,"err")}).pdfOC(oc)}
 function pintarOC(){var q=$("#qo").value.trim().toLowerCase();
  var vis=C.ocs.filter(function(o){return !q||[o.oc,o.proveedor,o.productos].join(" ").toLowerCase().indexOf(q)>=0});
- $("#lista-oc").innerHTML=vis.length?vis.map(function(o){var a='<a href="'+esc(o.pdf)+'" target="_blank" rel="noopener">Ver PDF</a>';
+ $("#lista-oc").innerHTML=vis.length?vis.map(function(o){var a=window.MODO_APP?'<button data-ocpdf="'+esc(o.oc)+'">Ver PDF</button>':'<a href="'+esc(o.pdf)+'" target="_blank" rel="noopener">Ver PDF</a>';
   if(o.estado==="Borrador")a+='<button data-oced="'+esc(o.oc)+'">Editar</button><button class="send" data-ocsend="'+esc(o.oc)+'">Enviar al proveedor</button><button data-ocst="Anulada" data-oc="'+esc(o.oc)+'">Anular</button>';
   else if(o.estado==="Enviada")a+='<button data-ocst="Recibida" data-oc="'+esc(o.oc)+'">Marcar recibida</button><button data-ocst="Anulada" data-oc="'+esc(o.oc)+'">Anular</button>';
   return '<article class="order '+esc(o.estado)+'"><div class="top"><div><span class="code">'+esc(o.oc)+'</span> · <span class="who">'+esc(o.proveedor)+'</span></div><span class="pill '+esc(o.estado)+'">'+esc(o.estado)+'</span></div>'+
@@ -215,13 +219,14 @@ $("#f-oc").addEventListener("submit",function(e){e.preventDefault();var m=$("#o-
  try{localStorage.setItem("oc-lugar",$("#o-lugar").value.trim())}catch(err){}
  var b=$("#o-guardar");b.disabled=true;m.textContent="Guardando y creando el PDF…";
  google.script.run.withSuccessHandler(function(r){b.disabled=false;m.innerHTML='<span class="okmsg">Guardada como '+esc(r.oc)+' (total '+plata(r.total)+'). Revísala con “Ver PDF” y luego presiona “Enviar al proveedor”.</span>';
-   setTimeout(function(){$("#f-oc").hidden=true},2500);cargarCompras();window.open(r.pdf,"_blank")})
+   setTimeout(function(){$("#f-oc").hidden=true},2500);cargarCompras();if(!window.MODO_APP)window.open(r.pdf,"_blank")})
   .withFailureHandler(function(err){b.disabled=false;m.innerHTML='<span class="err">'+esc(err.message)+'</span>'})
   .guardarOC({oc:editando,codProv:$("#o-prov").value,pago:$("#o-pago").value,entrega:$("#o-entrega").value,lugar:$("#o-lugar").value,obs:$("#o-obs").value,lineas:lineas})});
 $("#qo").addEventListener("input",pintarOC);
 $("#e-guardar").onclick=function(){$("#e-msg").textContent="Guardando…";google.script.run.withSuccessHandler(function(d){C.empresa=d;$("#e-msg").textContent="Guardado. Saldrá en los próximos PDF."})
  .withFailureHandler(function(err){$("#e-msg").textContent=err.message}).guardarDatosEmpresa({ruc:$("#e-ruc").value,telefono:$("#e-tel").value,direccion:$("#e-dir").value})};
 document.addEventListener("click",function(e){
+ var vp=e.target.closest("button[data-ocpdf]");if(vp){verPdf(vp.getAttribute("data-ocpdf"),vp);return}
  var ed=e.target.closest("button[data-oced]");if(ed){abrirOC(C.ocs.filter(function(o){return o.oc===ed.getAttribute("data-oced")})[0]);return}
  var se=e.target.closest("button[data-ocsend]");if(se){var n=se.getAttribute("data-ocsend"),o=C.ocs.filter(function(x){return x.oc===n})[0];
   if(!o.correo){alert("Este proveedor no tiene correo. Agrégalo en la pestaña Proveedores y vuelve a guardar la orden.");return}
@@ -251,5 +256,5 @@ $("#f-prv").addEventListener("submit",function(e){e.preventDefault();var p={codi
  google.script.run.withSuccessHandler(function(cod){b.disabled=false;m.innerHTML='<span class="okmsg">Guardado como '+esc(cod)+'.</span>';setTimeout(function(){$("#f-prv").hidden=true},1200);cargarCompras()})
   .withFailureHandler(function(err){b.disabled=false;m.innerHTML='<span class="err">'+esc(err.message)+'</span>'}).guardarProveedor(p)});
 
-cargar();setInterval(function(){if(!$("#v-ped").hidden)cargar()},60000);
+if(window.MODO_APP)window.iniciarApp();else{cargar();setInterval(function(){if(!$("#v-ped").hidden)cargar()},60000)}
 </script></body></html>
