@@ -681,3 +681,177 @@ function guardarSolicitudCredito(d) {
   console.log('Solicitud de crédito guardada ' + num);
   return ContentService.createTextOutput(JSON.stringify({ ok: true, solicitud: num })).setMimeType(ContentService.MimeType.JSON);
 }
+
+// ===== Órdenes de compra a proveedores (pestañas "Compras" y "Proveedores" del panel) =====
+var COL_PROV = ['Código', 'Razón social', 'RUC', 'Contacto', 'Correo', 'Teléfono', 'Dirección', 'Forma de pago', 'Creado'];
+var COL_OCP = ['Fecha', 'OC', 'Estado', 'Código proveedor', 'Proveedor', 'RUC proveedor', 'Correo proveedor', 'Fecha de entrega',
+  'Lugar de entrega', 'Forma de pago', 'Productos', 'Subtotal', 'IVA', 'Total', 'Observaciones', 'PDF', 'Enviada', 'Detalle (no editar)'];
+var IVA_OC = 0.15;
+
+function hojaSimple_(nombre, cols) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(nombre);
+  if (!sh) {
+    sh = ss.insertSheet(nombre);
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#e8eefc');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function filas_(sh, ncol) { var n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, ncol).getValues(); }
+
+function provObj_(r) {
+  return { codigo: String(r[0]), razon: String(r[1]), ruc: soloNumeros_(r[2]), contacto: String(r[3]), correo: String(r[4]),
+    telefono: String(r[5]), direccion: String(r[6]), pago: String(r[7]) };
+}
+function obtenerProveedores() {
+  exigirDuena_();
+  return filas_(hojaSimple_('Proveedores', COL_PROV), COL_PROV.length).filter(function (r) { return r[0]; }).map(provObj_);
+}
+function guardarProveedor(p) {
+  exigirDuena_();
+  if (!String(p.razon || '').trim()) throw new Error('Escribe la razón social del proveedor.');
+  var sh = hojaSimple_('Proveedores', COL_PROV);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var fs = filas_(sh, COL_PROV.length), i = -1;
+    fs.forEach(function (r, k) { if (p.codigo && String(r[0]) === p.codigo) i = k; });
+    var cod = p.codigo;
+    if (i < 0) {
+      var max = 0;
+      fs.forEach(function (r) { var m = String(r[0]).match(/^PRV(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+      cod = 'PRV' + String(max + 1).padStart(3, '0');
+    }
+    var fila = [cod, txt_(p.razon, 150).toUpperCase(), soloNumeros_(p.ruc) ? "'" + soloNumeros_(p.ruc) : '', txt_(p.contacto, 100),
+      String(p.correo || '').trim().toLowerCase(), txt_(p.telefono, 40), txt_(p.direccion, 200), txt_(p.pago, 60), i < 0 ? new Date() : fs[i][8]];
+    if (i < 0) sh.appendRow(fila); else sh.getRange(i + 2, 1, 1, fila.length).setValues([fila]);
+    return cod;
+  } finally { lock.releaseLock(); }
+}
+
+function datosEmpresa() {
+  var p = PropertiesService.getScriptProperties();
+  return { ruc: p.getProperty('EMPRESA_RUC') || '', direccion: p.getProperty('EMPRESA_DIRECCION') || '', telefono: p.getProperty('EMPRESA_TELEFONO') || '' };
+}
+function guardarDatosEmpresa(d) {
+  exigirDuena_();
+  var p = PropertiesService.getScriptProperties();
+  p.setProperty('EMPRESA_RUC', soloNumeros_(d.ruc)); p.setProperty('EMPRESA_DIRECCION', String(d.direccion || '').trim()); p.setProperty('EMPRESA_TELEFONO', String(d.telefono || '').trim());
+  return datosEmpresa();
+}
+
+/** Todo lo que necesita la pestaña Compras: proveedores, productos, órdenes y últimos precios. */
+function obtenerCompras() {
+  exigirDuena_();
+  var prods = filas_(hojaProductos_(), COL_PRODUCTOS.length).filter(function (r) { return String(r[2]).trim(); })
+    .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase() }; });
+  var precios = {}, ocs = filas_(hojaSimple_('Órdenes de compra a proveedores', COL_OCP), COL_OCP.length).map(function (r, i) {
+    var det = {}; try { det = JSON.parse(r[17] || '{}'); } catch (e) {}
+    (det.lineas || []).forEach(function (l) { precios[l.c || l.n] = l.precio; });   // queda el precio de la OC más reciente
+    return { fila: i + 2, fecha: r[0] instanceof Date ? r[0].getTime() : 0, oc: String(r[1]), estado: String(r[2]), codProv: String(r[3]), proveedor: String(r[4]),
+      correo: String(r[6]), entrega: det.entrega || '', lugar: String(r[8]), pago: String(r[9]), productos: String(r[10]), total: Number(r[13]) || 0,
+      obs: String(r[14]), pdf: String(r[15]), enviada: r[16] instanceof Date ? r[16].getTime() : 0, detalle: det };
+  }).reverse();
+  return { proveedores: obtenerProveedores(), productos: prods, ocs: ocs, precios: precios, empresa: datosEmpresa() };
+}
+
+function dinero_(n) { return '$' + (Math.round(n * 100) / 100).toFixed(2); }
+
+/** Guarda (o actualiza si está en borrador) una OC y crea su PDF. */
+function guardarOC(o) {
+  exigirDuena_();
+  var prov = obtenerProveedores().filter(function (p) { return p.codigo === o.codProv; })[0];
+  if (!prov) throw new Error('Elige un proveedor.');
+  var lineas = (o.lineas || []).map(function (l) {
+    var cant = Number(l.cant) || 0, precio = Math.round((Number(l.precio) || 0) * 10000) / 10000;
+    return { c: String(l.c || ''), n: String(l.n || '').trim(), u: String(l.u || 'unidades'), cant: cant, precio: precio, total: Math.round(cant * precio * 100) / 100 };
+  }).filter(function (l) { return l.n && l.cant > 0; });
+  if (!lineas.length) throw new Error('Agrega al menos un producto con cantidad.');
+  var subtotal = Math.round(lineas.reduce(function (s, l) { return s + l.total; }, 0) * 100) / 100;
+  var iva = Math.round(subtotal * IVA_OC * 100) / 100, total = Math.round((subtotal + iva) * 100) / 100;
+  var sh = hojaSimple_('Órdenes de compra a proveedores', COL_OCP);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var filaN, num, fecha = new Date(), pdfViejo = '';
+  try {
+    var fs = filas_(sh, COL_OCP.length);
+    if (o.oc) {
+      fs.forEach(function (r, k) { if (String(r[1]) === o.oc) filaN = k + 2; });
+      if (!filaN) throw new Error('No encontré la orden ' + o.oc);
+      if (!/borrador/i.test(fs[filaN - 2][2])) throw new Error('La orden ' + o.oc + ' ya fue enviada; no se puede cambiar.');
+      num = o.oc; fecha = fs[filaN - 2][0]; pdfViejo = String(fs[filaN - 2][15]);
+    } else {
+      var max = 0;
+      fs.forEach(function (r) { var m = String(r[1]).match(/^OC-(\d+)$/); if (m) max = Math.max(max, +m[1]); });
+      num = 'OC-' + String(max + 1).padStart(4, '0');
+      sh.appendRow([fecha, num, 'Borrador']); filaN = sh.getLastRow();
+    }
+  } finally { lock.releaseLock(); }
+  var det = { lineas: lineas, subtotal: subtotal, iva: iva, total: total, entrega: String(o.entrega || '') };
+  var oc = { oc: num, fecha: fecha, prov: prov, entrega: String(o.entrega || ''), lugar: txt_(o.lugar, 200), pago: txt_(o.pago, 60), obs: txt_(o.obs, 500), det: det };
+  var pdf = crearPdfOC_(oc);
+  if (pdfViejo) { try { DriveApp.getFileById(idDrive_(pdfViejo)).setTrashed(true); } catch (e) {} }
+  var fila = [fecha, num, 'Borrador', prov.codigo, prov.razon, prov.ruc ? "'" + prov.ruc : '', prov.correo, oc.entrega ? "'" + oc.entrega.split('-').reverse().join('/') : '', oc.lugar, oc.pago,
+    lineas.map(function (l) { return l.cant + ' ' + l.u + ' - ' + l.n + (l.c ? ' [' + l.c + ']' : '') + ' a ' + dinero_(l.precio); }).join(' | '),
+    subtotal, iva, total, oc.obs, pdf.getUrl(), '', JSON.stringify(det)];
+  sh.getRange(filaN, 1, 1, fila.length).setValues([fila]);
+  return { oc: num, pdf: pdf.getUrl(), total: total };
+}
+function idDrive_(u) { var m = String(u).match(/[-\w]{25,}/); return m ? m[0] : ''; }
+
+function crearPdfOC_(oc) {
+  var e = datosEmpresa(), p = oc.prov, d = oc.det;
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var logo = '';
+  try { logo = 'data:image/png;base64,' + Utilities.base64Encode(UrlFetchApp.fetch('https://ventashrjef.github.io/PEDIDOS/logo.png').getContent()); } catch (err) {}
+  var f = Utilities.formatDate(oc.fecha instanceof Date ? oc.fecha : new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+  var html = '<html><body style="font-family:Arial,sans-serif;font-size:11px;color:#18222f">' +
+    '<table style="width:100%"><tr><td>' + (logo ? '<img src="' + logo + '" style="height:70px">' : '') + '</td>' +
+    '<td style="text-align:right"><div style="font-size:18px;font-weight:bold">ORDEN DE COMPRA</div><div style="font-size:15px">' + esc(oc.oc) + '</div><div>Fecha: ' + f + '</div></td></tr></table>' +
+    '<p style="margin:8px 0"><b>CORPORACIÓN HRJEF S.A.S.</b>' + (e.ruc ? ' · RUC ' + esc(e.ruc) : '') + '<br>' + esc([e.direccion, e.telefono, CORREO_VENTAS].filter(String).join(' · ')) + '</p>' +
+    '<table style="width:100%;border-collapse:collapse;margin:8px 0" cellpadding="5"><tr style="background:#e8eefc"><td colspan="2"><b>PROVEEDOR</b></td></tr>' +
+    '<tr><td style="width:50%"><b>' + esc(p.razon) + '</b>' + (p.ruc ? '<br>RUC: ' + esc(p.ruc) : '') + (p.contacto ? '<br>Contacto: ' + esc(p.contacto) : '') + '</td>' +
+    '<td>' + esc([p.telefono, p.correo].filter(String).join(' · ')) + (p.direccion ? '<br>' + esc(p.direccion) : '') + '</td></tr></table>' +
+    '<table style="width:100%;border-collapse:collapse;margin:8px 0" cellpadding="5">' +
+    '<tr><td><b>Fecha de entrega:</b> ' + esc(oc.entrega ? oc.entrega.split('-').reverse().join('/') : 'Por confirmar') + '</td><td><b>Forma de pago:</b> ' + esc(oc.pago || 'Por convenir') + '</td></tr>' +
+    '<tr><td colspan="2"><b>Lugar de entrega:</b> ' + esc(oc.lugar || '') + '</td></tr></table>' +
+    '<table style="width:100%;border-collapse:collapse" cellpadding="5" border="1" bordercolor="#d8dee7">' +
+    '<tr style="background:#1f4fd1;color:#fff"><th>Código</th><th style="text-align:left">Descripción</th><th>Cantidad</th><th>Unidad</th><th>P. unitario</th><th>Total</th></tr>' +
+    d.lineas.map(function (l) { return '<tr><td>' + esc(l.c) + '</td><td>' + esc(l.n) + '</td><td style="text-align:center">' + l.cant + '</td><td style="text-align:center">' + esc(l.u) +
+      '</td><td style="text-align:right">' + dinero_(l.precio) + '</td><td style="text-align:right">' + dinero_(l.total) + '</td></tr>'; }).join('') +
+    '<tr><td colspan="5" style="text-align:right">Subtotal</td><td style="text-align:right">' + dinero_(d.subtotal) + '</td></tr>' +
+    '<tr><td colspan="5" style="text-align:right">IVA ' + Math.round(IVA_OC * 100) + '%</td><td style="text-align:right">' + dinero_(d.iva) + '</td></tr>' +
+    '<tr><td colspan="5" style="text-align:right"><b>TOTAL</b></td><td style="text-align:right"><b>' + dinero_(d.total) + '</b></td></tr></table>' +
+    (oc.obs ? '<p><b>Observaciones:</b> ' + esc(oc.obs) + '</p>' : '') +
+    '<p style="margin-top:50px">_____________________________<br>Autorizado por Corporación HRJEF S.A.S.</p>' +
+    '<p style="color:#5d6b7c">Por favor, incluya el número ' + esc(oc.oc) + ' en su factura y guía de remisión.</p></body></html>';
+  var it = DriveApp.getFoldersByName('OC a proveedores');
+  var carpeta = it.hasNext() ? it.next() : DriveApp.createFolder('OC a proveedores');
+  var blob = Utilities.newBlob(html, 'text/html', oc.oc + '.html').getAs('application/pdf').setName(oc.oc + ' - ' + p.razon + '.pdf');
+  return carpeta.createFile(blob);
+}
+
+/** Envía la OC (ya revisada) al correo del proveedor con el PDF adjunto. */
+function enviarOC(num) {
+  exigirDuena_();
+  var sh = hojaSimple_('Órdenes de compra a proveedores', COL_OCP), fs = filas_(sh, COL_OCP.length), k = -1;
+  fs.forEach(function (r, i) { if (String(r[1]) === num) k = i; });
+  if (k < 0) throw new Error('No encontré la orden ' + num);
+  var r = fs[k], correo = String(r[6]).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw new Error('El proveedor no tiene un correo válido. Edítalo en la pestaña Proveedores y vuelve a guardar la orden.');
+  var pdf = DriveApp.getFileById(idDrive_(r[15])).getBlob();
+  var entrega = r[7] instanceof Date ? Utilities.formatDate(r[7], Session.getScriptTimeZone(), 'dd/MM/yyyy') : (String(r[7]) || 'por confirmar');
+  MailApp.sendEmail({ to: correo, subject: 'ORDEN DE COMPRA ' + num + ' - Corporación HRJEF S.A.S.',
+    body: 'Estimados ' + r[4] + ',\n\nAdjuntamos nuestra orden de compra ' + num + ' por un total de ' + dinero_(Number(r[13])) + ' (IVA incluido).\n' +
+      'Fecha de entrega: ' + entrega + '\nLugar de entrega: ' + (r[8] || 'por confirmar') + '\nForma de pago: ' + (r[9] || 'por convenir') + '\n\n' +
+      'Por favor, confírmenos la recepción de esta orden y la fecha de entrega, e incluya el número ' + num + ' en su factura.\n\nSaludos cordiales,\nCorporación HRJEF S.A.S.\n' + CORREO_VENTAS,
+    attachments: [pdf], name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+  sh.getRange(k + 2, 3).setValue('Enviada');
+  sh.getRange(k + 2, 17).setValue(new Date());
+  return true;
+}
+function estadoOC(num, estado) {
+  exigirDuena_();
+  if (['Recibida', 'Anulada', 'Enviada'].indexOf(estado) < 0) throw new Error('Estado no válido');
+  var sh = hojaSimple_('Órdenes de compra a proveedores', COL_OCP), fs = filas_(sh, COL_OCP.length);
+  for (var i = 0; i < fs.length; i++) if (String(fs[i][1]) === num) { sh.getRange(i + 2, 3).setValue(estado); return true; }
+  throw new Error('No encontré la orden ' + num);
+}
