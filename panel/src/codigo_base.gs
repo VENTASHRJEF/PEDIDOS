@@ -318,10 +318,14 @@ function menuImportarOC() {
   SpreadsheetApp.getUi().alert(n ? 'Se agregaron ' + n + ' orden(es) de compra a Pedidos.' : 'No hay órdenes de compra nuevas en tu correo.');
 }
 function menuActivarOC() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'importarOrdenesCompra') ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (['importarOrdenesCompra', 'revisarPendientes'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+  });
   ScriptApp.newTrigger('importarOrdenesCompra').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('revisarPendientes').timeBased().everyDays(1).atHour(8).create();
   var n = importarOrdenesCompra();
-  SpreadsheetApp.getUi().alert('Listo: cada 15 minutos se revisará tu correo y las órdenes de compra aparecerán en Pedidos.' + (n ? ' Ahora se agregaron ' + n + '.' : ''));
+  revisarPendientes();
+  SpreadsheetApp.getUi().alert('Listo: cada 15 minutos se revisan las órdenes de compra de tu correo, y cada mañana (8 a. m.) te llega un aviso si hay pedidos con más de 3 días pendientes.' + (n ? ' Ahora se agregaron ' + n + ' órdenes.' : ''));
 }
 
 /** Busca un cliente por RUC exacto para la página pública y devuelve sus datos para llenar el formulario. */
@@ -406,8 +410,55 @@ function cambiarEstado(fila, pedido, estado) {
   if (ESTADOS.indexOf(estado) < 0) throw new Error('Estado no válido');
   var sh = hoja_();
   if (String(sh.getRange(fila, 2).getValue()) !== String(pedido)) throw new Error('La lista cambió. Recarga el panel.');
+  var antes = String(sh.getRange(fila, C['Estado']).getValue());
   sh.getRange(fila, C['Estado']).setValue(estado);
+  if (antes !== estado && (estado === 'proceso' || estado === 'atendido')) {
+    try { avisarEstadoCliente_(sh.getRange(fila, 1, 1, COLUMNAS.length).getValues()[0], estado); } catch (e) {}
+  }
   return true;
+}
+
+/** Avisa al cliente por correo cuando su pedido pasa a "en proceso" (en camino) o "atendido" (entregado). */
+function avisarEstadoCliente_(r, estado) {
+  var pedido = String(r[C['Pedido'] - 1]), para = String(r[C['Correo factura'] - 1]).trim();
+  var razon = String(r[C['Razón social'] - 1] || '');
+  var texto = estado === 'proceso'
+    ? 'Tu pedido ' + pedido + ' está en camino. Será entregado dentro del plazo de 3 días.'
+    : 'Tu pedido ' + pedido + ' fue entregado. ¡Gracias por tu compra!';
+  var cuerpo = 'Hola ' + razon + ',\n\n' + texto + '\n\nSi tienes alguna duda, responde a este correo.\n\nCorporación HRJEF - Tú lo pides, nosotros te lo llevamos\n' + CORREO_VENTAS;
+  // Orden de compra que llegó por correo: se responde en el mismo hilo
+  if (/orden de compra/i.test(String(r[C['Vendedor'] - 1]))) {
+    var hilos = GmailApp.search('"' + pedido + '" label:' + OC_ETIQUETA, 0, 1);
+    if (hilos.length) {
+      var msgs = hilos[0].getMessages();
+      msgs[msgs.length - 1].reply(cuerpo.replace('Tu pedido', 'Su orden de compra').replace('Hola', 'Estimados').replace('tu compra', 'su compra').replace('tienes', 'tiene').replace('responde', 'responda'),
+        { name: 'Corporación HRJEF' });
+      return;
+    }
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) return;
+  MailApp.sendEmail({ to: para, subject: (estado === 'proceso' ? 'Tu pedido ' + pedido + ' está en camino' : 'Tu pedido ' + pedido + ' fue entregado') + ' - Corporación HRJEF',
+    body: cuerpo, name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+}
+
+/** Resumen diario a ventas@: pedidos con más de 3 días en "pendiente" (cada pedido se avisa una sola vez). */
+function revisarPendientes() {
+  var sh = hoja_(), n = sh.getLastRow();
+  if (n < 2) return 0;
+  var props = PropertiesService.getScriptProperties();
+  var avisados = JSON.parse(props.getProperty('PENDIENTES_AVISADOS') || '{}');
+  var limite = Date.now() - 3 * 24 * 3600 * 1000, nuevos = [], siguen = {};
+  sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues().forEach(function (r) {
+    var ped = String(r[C['Pedido'] - 1]), fecha = r[0];
+    if (String(r[C['Estado'] - 1] || 'pendiente') !== 'pendiente' || !(fecha instanceof Date) || fecha.getTime() > limite) return;
+    siguen[ped] = 1;
+    if (!avisados[ped]) nuevos.push('• ' + ped + ' · ' + (r[C['Razón social'] - 1] || '') + ' · recibido ' +
+      Utilities.formatDate(fecha, Session.getScriptTimeZone(), 'dd/MM/yyyy') + ' · ' + Math.floor((Date.now() - fecha.getTime()) / 86400000) + ' días');
+  });
+  props.setProperty('PENDIENTES_AVISADOS', JSON.stringify(siguen));
+  if (nuevos.length) MailApp.sendEmail({ to: CORREO_VENTAS, subject: '⚠️ ' + nuevos.length + ' pedido(s) con más de 3 días pendientes',
+    body: 'Estos pedidos siguen "pendiente" después de 3 días:\n\n' + nuevos.join('\n') + '\n\nRevísalos en tu panel de pedidos.', name: 'Panel de pedidos' });
+  return nuevos.length;
 }
 
 /** Lista de clientes para el panel. */
@@ -457,7 +508,7 @@ function onOpen() {
     .addItem('Configurar aviso de WhatsApp', 'menuConfigurarWhatsApp')
     .addSeparator()
     .addItem('Importar órdenes de compra del correo ahora', 'menuImportarOC')
-    .addItem('Activar importación automática (cada 15 min)', 'menuActivarOC')
+    .addItem('Activar automáticos (órdenes de compra y alertas)', 'menuActivarOC')
     .addToUi();
   try { sincronizar_(); } catch (e) {}   // al abrir la hoja, pone al día códigos y teléfonos
 }
