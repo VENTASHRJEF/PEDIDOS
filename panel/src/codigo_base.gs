@@ -378,6 +378,7 @@ function doGet(e) {
 
 /* ================= Hoja Productos (disponible, foto, mínimo) ================= */
 var HOJA_PRODUCTOS = 'Productos';
+var RENOMBRAR_PRODUCTOS = {"CERVEZA HEINEKEN LATA 269 ML": "CERVEZA HEINEKEN LATA 269 ML (SIX PACK)", "CERVEZA AMSTEL LATA 269 ML": "CERVEZA AMSTEL LATA 269 ML (SIX PACK)", "CERVEZA HEINEKEN LATA 355 ML": "CERVEZA HEINEKEN LATA 355 ML (SIX PACK)", "CERVEZA AMSTEL LATA 355 ML": "CERVEZA AMSTEL LATA 355 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 330 ML": "CERVEZA HEINEKEN BOTELLA 330 ML (SIX PACK)", "CERVEZA AMSTEL BOTELLA 330 ML": "CERVEZA AMSTEL BOTELLA 330 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 600 ML": "CERVEZA HEINEKEN BOTELLA 600 ML (JABA DE 12 UNIDADES)", "CERVEZA AMSTEL BOTELLA 600 ML": "CERVEZA AMSTEL BOTELLA 600 ML (JABA DE 12 UNIDADES)"};
 var COL_PRODUCTOS = ['Código', 'Categoría', 'Nombre', 'Disponible', 'Foto (enlace)', 'Mínimo (unidades)'];
 function hojaProductos_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -391,6 +392,11 @@ function hojaProductos_() {
     sh.getRange(2, 4, Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(['SÍ', 'NO'], true).build());
     sh.setColumnWidth(3, 420); sh.setColumnWidth(5, 260);
+  } else if (sh.getLastRow() > 1) {
+    // Cambios de nombre acordados con Jessica (solo si el nombre sigue igual al anterior)
+    var rg = sh.getRange(2, 3, sh.getLastRow() - 1, 1), v = rg.getValues(), cambio = false;
+    v.forEach(function (r) { var nuevo = RENOMBRAR_PRODUCTOS[String(r[0]).trim()]; if (nuevo) { r[0] = nuevo; cambio = true; } });
+    if (cambio) rg.setValues(v);
   }
   return sh;
 }
