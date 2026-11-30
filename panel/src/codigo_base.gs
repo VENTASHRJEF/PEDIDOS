@@ -361,10 +361,6 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.productos) {
     return ContentService.createTextOutput(JSON.stringify(productosPublicos_())).setMimeType(ContentService.MimeType.JSON);
   }
-  if (e && e.parameter && e.parameter.historial) {
-    Utilities.sleep(500);
-    return ContentService.createTextOutput(JSON.stringify(historialCliente_(e.parameter.historial, e.parameter.correo))).setMimeType(ContentService.MimeType.JSON);
-  }
   if (e && e.parameter && e.parameter.ruc) {
     Utilities.sleep(300);
     return ContentService.createTextOutput(JSON.stringify(buscarCliente_(e.parameter.ruc))).setMimeType(ContentService.MimeType.JSON);
@@ -414,23 +410,6 @@ function productosPublicos_() {
   return sh.getRange(2, 1, n - 1, COL_PRODUCTOS.length).getValues()
     .filter(function (r) { return String(r[2]).trim() && !/^no$/i.test(String(r[3]).trim()); })
     .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase(), v: 0, f: enlaceFoto_(r[4]), m: Number(r[5]) || 0 }; });
-}
-
-/* ================= Historial para el cliente (RUC + correo registrado) ================= */
-function historialCliente_(rucTexto, correo) {
-  var ruc = soloNumeros_(rucTexto);
-  correo = String(correo || '').trim().toLowerCase();
-  if ((ruc.length !== 10 && ruc.length !== 13) || !correo) return { ok: false };
-  var cli = leerClientes_().filas.filter(function (r) { return soloNumeros_(r[K.ruc]) === ruc; })[0];
-  var registrados = cli ? String(cli[K.correo]).toLowerCase().split(/[\s,;]+/) : [];
-  if (!cli || registrados.indexOf(correo) < 0) return { ok: false };   // mismo mensaje si no existe o no coincide
-  var sh = hoja_(), n = sh.getLastRow();
-  if (n < 2) return { ok: true, pedidos: [] };
-  var lista = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues()
-    .filter(function (r) { return soloNumeros_(r[C['RUC / Cédula'] - 1]) === ruc; })
-    .map(function (r) { return { pedido: String(r[C['Pedido'] - 1]), fecha: r[0] instanceof Date ? r[0].getTime() : null, estado: String(r[C['Estado'] - 1] || 'pendiente') }; })
-    .reverse().slice(0, 15);
-  return { ok: true, pedidos: lista };
 }
 
 /** Lista de pedidos para el panel (del más nuevo al más antiguo). */
