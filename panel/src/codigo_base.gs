@@ -174,6 +174,7 @@ function guardarCliente_(c, esPedido) {
 function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (d._tipo === 'credito') return guardarSolicitudCredito(d);
     if (!d['Pedido'] || !d['Productos']) throw new Error('Pedido incompleto');
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -214,7 +215,7 @@ function doPost(e) {
 
 /** Envía al cliente una copia de su pedido (desde tu cuenta de Google; las respuestas llegan a ventas@). */
 var CORREO_VENTAS = 'ventas@corporacionhrjef.org';
-var SOLICITUD_CREDITO = 'https://forms.gle/GdLRk2Y3DyqScrLG8';
+var SOLICITUD_CREDITO = 'https://ventashrjef.github.io/PEDIDOS/credito.html';
 function enviarCopiaCliente_(d, cliente) {
   var para = String(d['Correo factura'] || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) { console.warn('Pedido ' + d['Pedido'] + ' sin correo válido: "' + para + '"'); return; }
@@ -594,4 +595,89 @@ function menuQuitarCredito() {
   if (sh.getName() !== HOJA_CLIENTES || fila < 2) { ui.alert('Ve a la pestaña Clientes y haz clic en la fila del cliente.'); return; }
   sh.getRange(fila, K.credito + 1).setValue('No');
   ui.alert('Listo: se quitó el crédito a ' + sh.getRange(fila, 1).getValue() + '.');
+}
+
+
+// ===== Solicitudes de crédito (formulario credito.html de la página) =====
+var COL_CREDITO = ['Recibida', 'Solicitud', 'Estado', 'Tipo de persona', 'Tipo de identificación', 'RUC / Cédula', 'Razón social',
+  'Nombre comercial', 'Actividad económica', 'Régimen tributario', 'Obligado a llevar contabilidad', 'Agente de retención',
+  'Representante legal', 'Cédula representante', 'Cargo', 'Celular representante', 'Correo representante',
+  'Provincia', 'Ciudad', 'Dirección', 'Teléfono', 'Correo facturación', 'Contacto de pagos', 'Celular de pagos',
+  'Contacto de compras', 'Celular de compras', 'Banco', 'Tipo de cuenta', 'Antigüedad cuenta (años)',
+  'Proveedor referencia', 'Contacto proveedor', 'Cupo proveedor (USD)', 'Plazo proveedor',
+  'Tipo de negocio', 'Productos de interés', 'Compra mensual estimada (USD)', 'Crédito solicitado (USD)', 'Plazo solicitado',
+  'Llenado por', 'Documentos (carpeta)'];
+
+function hojaCredito_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('Solicitudes de crédito');
+  if (!sh) {
+    sh = ss.insertSheet('Solicitudes de crédito');
+    sh.getRange(1, 1, 1, COL_CREDITO.length).setValues([COL_CREDITO]).setFontWeight('bold').setBackground('#e8eefc');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function carpetaCredito_(nombre) {
+  var raiz, it = DriveApp.getFoldersByName('Solicitudes de crédito');
+  raiz = it.hasNext() ? it.next() : DriveApp.createFolder('Solicitudes de crédito');
+  return raiz.createFolder(nombre);
+}
+
+function guardarSolicitudCredito(d) {
+  var datos = d.datos || {}, archivos = d.archivos || {};
+  var ruc = soloNumeros_(datos['RUC / Cédula']) || txt_(datos['RUC / Cédula'], 20);
+  if (!ruc || !datos['Razón social']) throw new Error('Solicitud incompleta');
+  // Guarda los documentos en Drive
+  var enlaces = [], carpetaUrl = '', carpeta = null;
+  var nombres = Object.keys(archivos);
+  if (nombres.length) {
+    carpeta = carpetaCredito_(ruc + ' - ' + String(datos['Razón social']).slice(0, 60));
+    carpetaUrl = carpeta.getUrl();
+    nombres.forEach(function (n) {
+      var a = archivos[n];
+      if (!a || !a.datos) return;
+      var ext = /pdf/i.test(a.tipo) ? '.pdf' : '.jpg';
+      var blob = Utilities.newBlob(Utilities.base64Decode(a.datos), a.tipo || 'application/octet-stream', n + ext);
+      enlaces.push(n + ': ' + carpeta.createFile(blob).getUrl());
+    });
+  }
+  var sh = hojaCredito_(), num;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    num = 'SC-' + String(Math.max(1, sh.getLastRow())).padStart(4, '0');
+  var fila = COL_CREDITO.map(function (c) {
+    if (c === 'Recibida') return new Date();
+    if (c === 'Solicitud') return num;
+    if (c === 'Estado') return 'Por revisar';
+    if (c === 'RUC / Cédula') return "'" + ruc;
+    if (c === 'Documentos (carpeta)') return carpetaUrl;
+    return txt_(datos[c], 500);
+  });
+    sh.appendRow(fila);
+  } finally { lock.releaseLock(); }
+  if (carpeta) carpeta.setName(num + ' - ' + carpeta.getName());
+  // Correo a ventas@ con el resumen
+  var cuerpo = 'Nueva solicitud de crédito ' + num + '\n\n' +
+    COL_CREDITO.slice(3, -1).filter(function (c) { return datos[c]; }).map(function (c) { return c + ': ' + datos[c]; }).join('\n') +
+    '\n\nDocumentos:\n' + (enlaces.length ? enlaces.join('\n') : '(no adjuntó documentos)') +
+    (carpetaUrl ? '\nCarpeta: ' + carpetaUrl : '') +
+    '\n\nVer todas en la hoja, pestaña "Solicitudes de crédito".';
+  try {
+    MailApp.sendEmail({ to: CORREO_VENTAS, subject: 'SOLICITUD DE CRÉDITO ' + num + ' - ' + datos['Razón social'] + ' (' + ruc + ')',
+      body: cuerpo, name: 'Solicitudes de crédito HRJEF', replyTo: datos['Correo facturación'] || CORREO_VENTAS });
+  } catch (err) { console.error('Correo a ventas falló: ' + err); }
+  // Confirmación al solicitante
+  var correo = String(datos['Correo facturación'] || '').trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+    try {
+      MailApp.sendEmail({ to: correo, subject: 'Recibimos su solicitud de crédito ' + num + ' - Corporación HRJEF',
+        body: 'Estimados ' + datos['Razón social'] + ',\n\nRecibimos su solicitud de crédito N.º ' + num + '. Nuestro equipo revisará su información y le confirmará por escrito el cupo y el plazo aprobados.\n\nLe recordamos que las 3 primeras compras se realizan de contado; desde la 4.ª compra, previa aprobación, se puede otorgar crédito a 8, 15 o máximo 30 días.\n\nCorporación HRJEF - Tú lo pides, nosotros te lo llevamos\n' + CORREO_VENTAS,
+        name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+    } catch (err) { console.error('Confirmación de crédito falló: ' + err); }
+  }
+  console.log('Solicitud de crédito guardada ' + num);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, solicitud: num })).setMimeType(ContentService.MimeType.JSON);
 }
