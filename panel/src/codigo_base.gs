@@ -802,12 +802,12 @@ function obtenerCompras() {
     .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase(), i: String(r[6]).trim() === '' ? 15 : Number(r[6]) || 0 }; });
   var precios = {}, ocs = filas_(hojaSimple_('Órdenes de compra a proveedores', COL_OCP), COL_OCP.length).map(function (r, i) {
     var det = {}; try { det = JSON.parse(r[17] || '{}'); } catch (e) {}
-    (det.lineas || []).forEach(function (l) { precios[l.c || l.n] = l.precio; });   // queda el precio de la OC más reciente
+    (det.lineas || []).forEach(function (l) { precios[l.c || l.n] = l.precio; precios[String(r[3]) + '|' + (l.c || l.n)] = l.precio; });   // queda el precio de la OC más reciente (general y por proveedor)
     return { fila: i + 2, fecha: r[0] instanceof Date ? r[0].getTime() : 0, oc: String(r[1]), estado: String(r[2]), codProv: String(r[3]), proveedor: String(r[4]),
       correo: String(r[6]), entrega: det.entrega || '', lugar: String(r[8]), pago: String(r[9]), productos: String(r[10]), total: Number(r[13]) || 0,
       obs: String(r[14]), pdf: String(r[15]), enviada: r[16] instanceof Date ? r[16].getTime() : 0, detalle: det };
   }).reverse();
-  return { proveedores: obtenerProveedores(), productos: prods, ocs: ocs, precios: precios, empresa: datosEmpresa() };
+  return { proveedores: obtenerProveedores(), productos: prods, ocs: ocs, precios: precios, preciosCompra: preciosCompra_(), empresa: datosEmpresa() };
 }
 
 function dinero_(n) { return '$' + (Math.round(n * 100) / 100).toFixed(2); }
@@ -963,4 +963,17 @@ function pdfOC(num) {
     return { nombre: num + ' - ' + fs[i][4] + '.pdf', datos: Utilities.base64Encode(b.getBytes()) };
   }
   throw new Error('No encontré la orden ' + num);
+}
+
+
+// ===== Precios de compra por proveedor (pestaña "Precios de compra", solo en su hoja; nunca en la página pública) =====
+var COL_PRECIOS = ['RUC proveedor', 'Proveedor', 'Código producto', 'Producto', 'Precio de compra sin IVA', 'Factura / fecha'];
+/** { RUC: { código: precio } } para sugerir el precio en la orden de compra. */
+function preciosCompra_() {
+  var out = {};
+  filas_(hojaSimple_('Precios de compra', COL_PRECIOS), COL_PRECIOS.length).forEach(function (r) {
+    var ruc = soloNumeros_(r[0]), c = String(r[2]).trim().toUpperCase(), v = Number(String(r[4]).replace(',', '.'));
+    if (ruc && c && v > 0) (out[ruc] = out[ruc] || {})[c] = v;
+  });
+  return out;
 }

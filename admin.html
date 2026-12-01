@@ -257,7 +257,11 @@ function recalcular(){var sub=0,grav=0;document.querySelectorAll("#o-lineas .lin
   var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0];if(!pr||pr.i!==0)grav+=t;r.querySelector(".lu").textContent=pr?"Cantidad en "+unidad(pr.n)+(pr.c?" · "+pr.c:"")+(pr.i===0?" · IVA 0%":""):""});
  var iva=Math.round(grav*15)/100;$("#o-sub").textContent=plata(sub);$("#o-iva").textContent=plata(iva);$("#o-tot").textContent=plata(sub+iva)}
 $("#o-lineas").addEventListener("input",recalcular);
-$("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("lp")){var r=e.target.closest(".lin"),pr=r.querySelector(".lpr");if(!pr.value&&C.precios[e.target.value]!=null)pr.value=C.precios[e.target.value];recalcular()}});
+// Precio sugerido: última OC a este proveedor → precio de su factura (pestaña Precios de compra) → última OC a cualquiera
+function precioSugerido(c){var ruc=$("#o-ruc").value.replace(/\D/g,""),pv=provActual,pc=(C.preciosCompra||{})[ruc]||{};
+ if(pv&&C.precios[pv.codigo+"|"+c]!=null)return C.precios[pv.codigo+"|"+c];if(pc[c]!=null)return pc[c];return C.precios[c]}
+function llenarPrecios(){document.querySelectorAll("#o-lineas .lin").forEach(function(r){var pr=r.querySelector(".lpr"),c=r.querySelector(".lp").value;if(c&&!pr.value){var v=precioSugerido(c);if(v!=null)pr.value=v}});recalcular()}
+$("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("lp")){var r=e.target.closest(".lin"),pr=r.querySelector(".lpr");pr.value="";var v=precioSugerido(e.target.value);if(v!=null)pr.value=v;recalcular()}});
 $("#o-lineas").addEventListener("click",function(e){if(e.target.classList.contains("x")){e.target.closest(".lin").remove();if(!document.querySelector("#o-lineas .lin"))$("#o-add").click();recalcular()}});
 $("#o-add").onclick=function(){$("#o-lineas").insertAdjacentHTML("beforeend",lineaHTML());recalcular()};
 function abrirOC(o){o=o||{};editando=o.oc||"";
@@ -271,7 +275,7 @@ function provDesdeRuc(inicio){var r=$("#o-ruc").value.replace(/\D/g,""),info=$("
  if(p){if(provActual!==p){Object.keys(OPC).forEach(function(k){$(OPC[k]).value=p[k]||""});if(p.pago&&!inicio)$("#o-pago").value=p.pago}provActual=p;info.innerHTML='<span class="okmsg">✓ Proveedor '+esc(p.codigo)+' · '+esc(p.razon)+'</span> <small>(si cambia algún dato, se actualiza al guardar)</small>'}
  else{if(provActual){Object.keys(OPC).forEach(function(k){$(OPC[k]).value=""})}provActual=null;
   info.innerHTML=(r.length===10||r.length===13)?'<span class="pend">Proveedor nuevo.</span> Llene sus datos; al guardar se le asigna su código de proveedor automáticamente.':'Escriba el RUC: si el proveedor ya existe, sus datos se llenan solos.'}}
-$("#o-ruc").addEventListener("input",function(){provDesdeRuc(false)});
+$("#o-ruc").addEventListener("input",function(){provDesdeRuc(false);llenarPrecios()});
 $("#nueva-oc").onclick=function(){abrirOC(null)};$("#o-cancelar").onclick=function(){$("#f-oc").hidden=true};
 $("#f-oc").addEventListener("submit",function(e){e.preventDefault();var m=$("#o-msg");
  var lineas=[].map.call(document.querySelectorAll("#o-lineas .lin"),function(r){var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0]||{};
