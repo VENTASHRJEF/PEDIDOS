@@ -711,21 +711,26 @@ function obtenerProveedores() {
   exigirDuena_();
   return filas_(hojaSimple_('Proveedores', COL_PROV), COL_PROV.length).filter(function (r) { return r[0]; }).map(provObj_);
 }
+var PRIMER_CODIGO_PROV = 20;
+function formatoCodigoProv_(n) { return 'PRHRJ567' + String(n).padStart(3, '0'); }
+/** Crea o actualiza un proveedor (lo encuentra por código o por RUC) y le asigna su código PRHRJ567… */
 function guardarProveedor(p) {
   exigirDuena_();
   if (!String(p.razon || '').trim()) throw new Error('Escribe la razón social del proveedor.');
+  var ruc = soloNumeros_(p.ruc);
+  if (ruc.length !== 10 && ruc.length !== 13) throw new Error('El RUC del proveedor debe tener 13 números (o 10 si es cédula).');
   var sh = hojaSimple_('Proveedores', COL_PROV);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var fs = filas_(sh, COL_PROV.length), i = -1;
-    fs.forEach(function (r, k) { if (p.codigo && String(r[0]) === p.codigo) i = k; });
-    var cod = p.codigo;
-    if (i < 0) {
-      var max = 0;
-      fs.forEach(function (r) { var m = String(r[0]).match(/^PRV(\d+)$/); if (m) max = Math.max(max, +m[1]); });
-      cod = 'PRV' + String(max + 1).padStart(3, '0');
+    fs.forEach(function (r, k) { if ((p.codigo && String(r[0]) === p.codigo) || soloNumeros_(r[2]) === ruc) { if (i < 0) i = k; } });
+    var cod = i >= 0 ? String(fs[i][0]) : '';
+    if (!/^PRHRJ567\d{3,}$/.test(cod)) {
+      var max = PRIMER_CODIGO_PROV - 1;
+      fs.forEach(function (r) { var m = String(r[0]).match(/^PRHRJ567(\d{3,})$/); if (m) max = Math.max(max, +m[1]); });
+      cod = formatoCodigoProv_(max + 1);
     }
-    var fila = [cod, txt_(p.razon, 150).toUpperCase(), soloNumeros_(p.ruc) ? "'" + soloNumeros_(p.ruc) : '', txt_(p.contacto, 100),
+    var fila = [cod, txt_(p.razon, 150).toUpperCase(), "'" + ruc, txt_(p.contacto, 100),
       String(p.correo || '').trim().toLowerCase(), txt_(p.telefono, 40), txt_(p.direccion, 200), txt_(p.pago, 60), i < 0 ? new Date() : fs[i][8]];
     if (i < 0) sh.appendRow(fila); else sh.getRange(i + 2, 1, 1, fila.length).setValues([fila]);
     return cod;
@@ -763,6 +768,7 @@ function dinero_(n) { return '$' + (Math.round(n * 100) / 100).toFixed(2); }
 /** Guarda (o actualiza si está en borrador) una OC y crea su PDF. */
 function guardarOC(o) {
   exigirDuena_();
+  if (o.proveedor) o.codProv = guardarProveedor(o.proveedor);   // crea o actualiza el proveedor desde la misma orden
   var prov = obtenerProveedores().filter(function (p) { return p.codigo === o.codProv; })[0];
   if (!prov) throw new Error('Elige un proveedor.');
   var lineas = (o.lineas || []).map(function (l) {

@@ -88,9 +88,15 @@ label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.85re
 <section id="v-com" hidden>
   <div class="bar" style="margin-bottom:12px"><input type="search" id="qo" placeholder="Buscar OC, proveedor o producto"><button class="btn" id="nueva-oc">+ Nueva orden de compra</button></div>
   <form class="card" id="f-oc" hidden style="margin-bottom:12px" novalidate>
-    <h2 id="o-titulo">Nueva orden de compra</h2>
+    <h2 id="o-titulo">Nueva orden de compra</h2><p class="sub" style="margin:-4px 0 0">Proveedor nuevo o existente: escriba su RUC.</p>
     <div class="grid">
-      <label>Proveedor<select id="o-prov" required></select></label>
+      <label style="grid-column:1/-1">RUC del proveedor<input id="o-ruc" inputmode="numeric" maxlength="13" list="o-rucs" placeholder="Escriba el RUC (o elija de la lista)" autocomplete="off"><datalist id="o-rucs"></datalist></label>
+      <p class="sub" id="o-provinfo" style="grid-column:1/-1;margin:-4px 0 0"></p>
+      <label>Razón social del proveedor<input id="o-razon"></label>
+      <label>Persona de contacto <small>(opcional)</small><input id="o-contacto"></label>
+      <label>Correo (aquí se envía la OC)<input id="o-correo" type="email"></label>
+      <label>Teléfono <small>(opcional)</small><input id="o-tel" type="tel"></label>
+      <label style="grid-column:1/-1">Dirección del proveedor <small>(opcional)</small><input id="o-dir"></label>
       <label>Forma de pago<select id="o-pago"><option>Contado</option><option>Crédito 8 días</option><option>Crédito 15 días</option><option>Crédito 30 días</option><option>Crédito 45 días</option><option>Crédito 60 días</option><option>Transferencia anticipada</option></select></label>
       <label>Fecha de entrega<input id="o-entrega" type="date"></label>
       <label>Lugar de entrega<input id="o-lugar" placeholder="Dirección de su bodega u oficina"></label>
@@ -114,7 +120,7 @@ label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.85re
     <h2 id="p-titulo">Nuevo proveedor</h2>
     <div class="grid">
       <label>Razón social<input id="p-razon" required></label>
-      <label>RUC<input id="p-ruc" inputmode="numeric" maxlength="13"></label>
+      <label>RUC<input id="p-ruc" inputmode="numeric" maxlength="13" required></label>
       <label>Persona de contacto<input id="p-contacto"></label>
       <label>Correo (aquí se envían las OC)<input id="p-correo" type="email"></label>
       <label>Teléfono<input id="p-tel" type="tel"></label>
@@ -135,12 +141,13 @@ function llamar(a,args){return fetch(SHEET_URL,{method:"POST",headers:{"Content-
 function runner(s,f){var r={withSuccessHandler:function(x){return runner(x,f)},withFailureHandler:function(x){return runner(s,x)}};
  ACC.forEach(function(a){r[a]=function(){if(DEMO){var args=[].slice.call(arguments);setTimeout(function(){try{s&&s(demoRun(a,args))}catch(e){f&&f({message:e.message})}},150);return}llamar(a,[].slice.call(arguments)).then(function(j){if(j.ok)s&&s(j.v);else{if(j.clave)salir(j.error);f&&f({message:j.error})}})
   .catch(function(){f&&f({message:"No hay conexión. Revise su internet e intente de nuevo."})})}});return r}
-var DEMO=false,DEMO_D={proveedores:[{codigo:"PRV001",razon:"DISTRIBUIDORA EJEMPLO S.A.",ruc:"1790000000001",contacto:"Juan Pérez",correo:"ventas@ejemplo.ec",telefono:"0990000000",direccion:"Av. Ejemplo y Calle 1, Quito",pago:"Crédito 30 días"},{codigo:"PRV002",razon:"PROVEEDOR DE MUESTRA CÍA. LTDA.",ruc:"0990000000001",contacto:"Ana Torres",correo:"",telefono:"0980000000",direccion:"Guayaquil",pago:"Contado"}],
+var DEMO=false,DEMO_D={proveedores:[{codigo:"PRHRJ567020",razon:"DISTRIBUIDORA EJEMPLO S.A.",ruc:"1790000000001",contacto:"Juan Pérez",correo:"ventas@ejemplo.ec",telefono:"0990000000",direccion:"Av. Ejemplo y Calle 1, Quito",pago:"Crédito 30 días"},{codigo:"PRHRJ567021",razon:"PROVEEDOR DE MUESTRA CÍA. LTDA.",ruc:"0990000000001",contacto:"Ana Torres",correo:"",telefono:"0980000000",direccion:"Guayaquil",pago:"Contado"}],
  productos:CAT_DEMO,ocs:[],precios:{},empresa:{ruc:"",direccion:"",telefono:""}};
 function demoRun(a,args){var d=DEMO_D,x=args[0];
  if(a==="obtenerCompras")return JSON.parse(JSON.stringify(d));
- if(a==="guardarProveedor"){if(!x.codigo){x.codigo="PRV"+String(d.proveedores.length+1).padStart(3,"0");d.proveedores.push(x)}else d.proveedores=d.proveedores.map(function(p){return p.codigo===x.codigo?x:p});x.razon=x.razon.toUpperCase();return x.codigo}
- if(a==="guardarOC"){var p=d.proveedores.filter(function(q){return q.codigo===x.codProv})[0];var ls=x.lineas.map(function(l){var t=Math.round(l.cant*l.precio*100)/100;d.precios[l.c]=+l.precio;return {c:l.c,n:l.n,u:l.u,cant:+l.cant,precio:+l.precio,total:t}});
+ if(a==="guardarProveedor"){x.ruc=String(x.ruc).replace(/\D/g,"");x.razon=x.razon.toUpperCase();var ex=d.proveedores.filter(function(p){return p.codigo===x.codigo||p.ruc===x.ruc})[0];
+  if(!ex){x.codigo="PRHRJ567"+String(20+d.proveedores.length).padStart(3,"0");d.proveedores.push(x)}else{x.codigo=ex.codigo;d.proveedores=d.proveedores.map(function(p){return p===ex?x:p})}return x.codigo}
+ if(a==="guardarOC"){if(x.proveedor)x.codProv=demoRun("guardarProveedor",[x.proveedor]);var p=d.proveedores.filter(function(q){return q.codigo===x.codProv})[0];var ls=x.lineas.map(function(l){var t=Math.round(l.cant*l.precio*100)/100;d.precios[l.c]=+l.precio;return {c:l.c,n:l.n,u:l.u,cant:+l.cant,precio:+l.precio,total:t}});
   var sub=ls.reduce(function(s,l){return s+l.total},0),iva=Math.round(sub*15)/100,num=x.oc||"OC-"+String(d.ocs.length+1).padStart(4,"0");
   var o={fila:0,fecha:Date.now(),oc:num,estado:"Borrador",codProv:p.codigo,proveedor:p.razon,correo:p.correo,entrega:x.entrega,lugar:x.lugar,pago:x.pago,obs:x.obs,pdf:"#",enviada:0,total:sub+iva,
    productos:ls.map(function(l){return l.cant+" "+l.u+" - "+l.n+" ["+l.c+"] a $"+l.precio.toFixed(2)}).join(" | "),detalle:{lineas:ls,entrega:x.entrega}};
@@ -253,18 +260,26 @@ $("#o-lineas").addEventListener("input",recalcular);
 $("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("lp")){var r=e.target.closest(".lin"),pr=r.querySelector(".lpr");if(!pr.value&&C.precios[e.target.value]!=null)pr.value=C.precios[e.target.value];recalcular()}});
 $("#o-lineas").addEventListener("click",function(e){if(e.target.classList.contains("x")){e.target.closest(".lin").remove();if(!document.querySelector("#o-lineas .lin"))$("#o-add").click();recalcular()}});
 $("#o-add").onclick=function(){$("#o-lineas").insertAdjacentHTML("beforeend",lineaHTML());recalcular()};
-function abrirOC(o){o=o||{};editando=o.oc||"";if(!C.proveedores.length){vista("prv");abrirProv();$("#p-msg").textContent="Primero crea el proveedor; después podrás hacerle la orden de compra.";return}
- $("#o-prov").innerHTML='<option value="">Elige proveedor…</option>'+C.proveedores.map(function(p){return '<option value="'+esc(p.codigo)+'">'+esc(p.razon)+(p.ruc?" · "+esc(p.ruc):"")+'</option>'}).join("");
- $("#o-prov").value=o.codProv||"";$("#o-pago").value=o.pago||"Contado";$("#o-entrega").value=o.entrega||"";$("#o-obs").value=o.obs||"";
+function abrirOC(o){o=o||{};editando=o.oc||"";
+ $("#o-rucs").innerHTML=C.proveedores.map(function(p){return '<option value="'+esc(p.ruc)+'">'+esc(p.razon)+' · '+esc(p.codigo)+'</option>'}).join("");
+ var pv=C.proveedores.filter(function(x){return x.codigo===o.codProv})[0];$("#o-ruc").value=pv?pv.ruc:"";provDesdeRuc(true);$("#o-pago").value=o.pago||"Contado";$("#o-entrega").value=o.entrega||"";$("#o-obs").value=o.obs||"";
  var lugar="";try{lugar=localStorage.getItem("oc-lugar")||""}catch(e){}$("#o-lugar").value=o.lugar||lugar;
  var ls=(o.detalle&&o.detalle.lineas)||[{}];$("#o-lineas").innerHTML=ls.map(lineaHTML).join("");recalcular();
  $("#o-titulo").textContent=editando?"Editar "+editando:"Nueva orden de compra";$("#o-msg").textContent="";$("#f-oc").hidden=false;window.scrollTo(0,$("#f-oc").offsetTop-10)}
-$("#o-prov").addEventListener("change",function(){var p=C.proveedores.filter(function(x){return x.codigo===$("#o-prov").value})[0];if(p&&p.pago)$("#o-pago").value=p.pago});
+var OPC={razon:"#o-razon",contacto:"#o-contacto",correo:"#o-correo",telefono:"#o-tel",direccion:"#o-dir"},provActual=null;
+function provDesdeRuc(inicio){var r=$("#o-ruc").value.replace(/\D/g,""),info=$("#o-provinfo"),p=C.proveedores.filter(function(x){return x.ruc===r})[0];
+ if(p){if(provActual!==p){Object.keys(OPC).forEach(function(k){$(OPC[k]).value=p[k]||""});if(p.pago&&!inicio)$("#o-pago").value=p.pago}provActual=p;info.innerHTML='<span class="okmsg">✓ Proveedor '+esc(p.codigo)+' · '+esc(p.razon)+'</span> <small>(si cambia algún dato, se actualiza al guardar)</small>'}
+ else{if(provActual){Object.keys(OPC).forEach(function(k){$(OPC[k]).value=""})}provActual=null;
+  info.innerHTML=(r.length===10||r.length===13)?'<span class="pend">Proveedor nuevo.</span> Llene sus datos; al guardar se le asigna su código de proveedor automáticamente.':'Escriba el RUC: si el proveedor ya existe, sus datos se llenan solos.'}}
+$("#o-ruc").addEventListener("input",function(){provDesdeRuc(false)});
 $("#nueva-oc").onclick=function(){abrirOC(null)};$("#o-cancelar").onclick=function(){$("#f-oc").hidden=true};
 $("#f-oc").addEventListener("submit",function(e){e.preventDefault();var m=$("#o-msg");
  var lineas=[].map.call(document.querySelectorAll("#o-lineas .lin"),function(r){var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0]||{};
   return {c:pr.c||"",n:pr.n||"",u:pr.n?unidad(pr.n):"",cant:r.querySelector(".lc").value,precio:r.querySelector(".lpr").value}}).filter(function(l){return l.n});
- if(!$("#o-prov").value){m.innerHTML='<span class="err">Elige el proveedor.</span>';return}
+ var rr=$("#o-ruc").value.replace(/\D/g,"");if(rr.length!==13&&rr.length!==10){m.innerHTML='<span class="err">Escriba el RUC del proveedor (13 números).</span>';$("#o-ruc").focus();return}
+ if(!$("#o-razon").value.trim()){m.innerHTML='<span class="err">Escriba la razón social del proveedor.</span>';$("#o-razon").focus();return}
+ var ce=$("#o-correo").value.trim();if(ce&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ce)){m.innerHTML='<span class="err">Revise el correo del proveedor.</span>';return}
+ var prov={codigo:provActual?provActual.codigo:"",ruc:rr,pago:provActual&&provActual.pago?provActual.pago:$("#o-pago").value};Object.keys(OPC).forEach(function(k){prov[k]=$(OPC[k]).value.trim()});
  if(!lineas.length||lineas.some(function(l){return !(+l.cant>0)})){m.innerHTML='<span class="err">Cada producto necesita una cantidad.</span>';return}
  if(lineas.some(function(l){return !(+l.precio>0)})&&!confirm("Hay productos sin precio. ¿Guardar así?"))return;
  try{localStorage.setItem("oc-lugar",$("#o-lugar").value.trim())}catch(err){}
@@ -272,7 +287,7 @@ $("#f-oc").addEventListener("submit",function(e){e.preventDefault();var m=$("#o-
  google.script.run.withSuccessHandler(function(r){b.disabled=false;m.innerHTML='<span class="okmsg">Guardada como '+esc(r.oc)+' (total '+plata(r.total)+'). Revísala con “Ver PDF” y luego presiona “Enviar al proveedor”.</span>';
    setTimeout(function(){$("#f-oc").hidden=true},2500);cargarCompras();if(!window.MODO_APP)window.open(r.pdf,"_blank")})
   .withFailureHandler(function(err){b.disabled=false;m.innerHTML='<span class="err">'+esc(err.message)+'</span>'})
-  .guardarOC({oc:editando,codProv:$("#o-prov").value,pago:$("#o-pago").value,entrega:$("#o-entrega").value,lugar:$("#o-lugar").value,obs:$("#o-obs").value,lineas:lineas})});
+  .guardarOC({oc:editando,proveedor:prov,pago:$("#o-pago").value,entrega:$("#o-entrega").value,lugar:$("#o-lugar").value,obs:$("#o-obs").value,lineas:lineas})});
 $("#qo").addEventListener("input",pintarOC);
 $("#e-guardar").onclick=function(){$("#e-msg").textContent="Guardando…";google.script.run.withSuccessHandler(function(d){C.empresa=d;$("#e-msg").textContent="Guardado. Saldrá en los próximos PDF."})
  .withFailureHandler(function(err){$("#e-msg").textContent=err.message}).guardarDatosEmpresa({ruc:$("#e-ruc").value,telefono:$("#e-tel").value,direccion:$("#e-dir").value})};
@@ -297,11 +312,11 @@ function pintarProv(){var q=$("#qp").value.trim().toLowerCase();
   (p.direccion?'<div class="meta"><span>'+esc(p.direccion)+'</span></div>':'')+'<div class="acts"><button data-prvoc="'+esc(p.codigo)+'">Nueva orden de compra</button><button data-prv="'+esc(p.codigo)+'">Editar</button></div></article>'}).join("")
  :'<div class="empty">'+(q?"Ningún proveedor coincide.":"Todavía no hay proveedores. Presiona “+ Nuevo proveedor”.")+'</div>'}
 function abrirProv(p){p=p||{};provEdit=p.codigo||"";Object.keys(pcampos).forEach(function(k){$(pcampos[k]).value=p[k]||(k==="pago"?"Contado":"")});
- $("#p-titulo").textContent=provEdit?"Editar "+provEdit:"Nuevo proveedor";$("#p-msg").textContent="";$("#f-prv").hidden=false;$("#p-razon").focus();window.scrollTo(0,$("#f-prv").offsetTop-10)}
+ $("#p-titulo").textContent=provEdit?"Editar "+provEdit:"Nuevo proveedor";$("#p-msg").textContent=provEdit?"":"El código de proveedor se asigna automáticamente al guardar.";$("#f-prv").hidden=false;$("#p-razon").focus();window.scrollTo(0,$("#f-prv").offsetTop-10)}
 $("#nuevo-prv").onclick=function(){abrirProv(null)};$("#p-cancelar").onclick=function(){$("#f-prv").hidden=true};$("#qp").addEventListener("input",pintarProv);
 $("#f-prv").addEventListener("submit",function(e){e.preventDefault();var p={codigo:provEdit};Object.keys(pcampos).forEach(function(k){p[k]=$(pcampos[k]).value.trim()});var m=$("#p-msg");
  if(!p.razon){m.innerHTML='<span class="err">Escribe la razón social.</span>';return}
- var n=p.ruc.replace(/\D/g,"").length;if(p.ruc&&n!==13&&n!==10){m.innerHTML='<span class="err">El RUC debe tener 13 números.</span>';return}
+ var n=p.ruc.replace(/\D/g,"").length;if(n!==13&&n!==10){m.innerHTML='<span class="err">El RUC debe tener 13 números.</span>';return}
  if(p.correo&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.correo)){m.innerHTML='<span class="err">Revisa el correo.</span>';return}
  var b=$("#p-guardar");b.disabled=true;m.textContent="Guardando…";
  google.script.run.withSuccessHandler(function(cod){b.disabled=false;m.innerHTML='<span class="okmsg">Guardado como '+esc(cod)+'.</span>';setTimeout(function(){$("#f-prv").hidden=true},1200);cargarCompras()})
