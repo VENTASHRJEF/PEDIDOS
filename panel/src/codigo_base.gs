@@ -902,10 +902,10 @@ function crearPdfOC_(oc) {
     '<tr><td colspan="5" style="text-align:right"><b>TOTAL</b></td><td style="text-align:right"><b>' + dinero_(d.total) + '</b></td></tr></table>' +
     (oc.obs ? '<p><b>Observaciones:</b> ' + esc(oc.obs) + '</p>' : '') +
     '<p style="margin-top:14px;padding:8px 10px;border:1px solid #f0c36d;background:#fdf6e3"><b>Importante:</b> ' + AVISO_PRECIOS_OC + '</p>' +
-    (selloPdf_() ? '<table style="margin-top:24px;font-size:11px"><tr><td style="vertical-align:bottom;padding-right:18px">' : '') +
-    '<p style="margin-top:' + (selloPdf_() ? '0' : '50px') + '">_____________________________<br>Autorizado por:' + (e.firmaNombre ? ' <b>' + esc(e.firmaNombre) + '</b>' : '') +
+    '<div style="margin-top:' + (selloPdf_() ? '16px' : '50px') + ';width:260px;text-align:center">' +
+    (selloPdf_() ? '<img src="' + selloPdf_() + '" style="height:105px;display:block;margin:0 auto">' : '') +
+    '_____________________________</div><p style="margin:2px 0 0">Autorizado por:' + (e.firmaNombre ? ' <b>' + esc(e.firmaNombre) + '</b>' : '') +
       (e.firmaCargo ? '<br>' + esc(e.firmaCargo) : '') + '<br>Corporación HRJEF S.A.S.</p>' +
-    (selloPdf_() ? '</td><td><img src="' + selloPdf_() + '" style="height:110px"></td></tr></table>' : '') +
     '<p style="color:#5d6b7c">Por favor, incluya el número ' + esc(oc.oc) + ' en su factura y guía de remisión.</p></body></html>';
   var it = DriveApp.getFoldersByName('OC a proveedores');
   var carpeta = it.hasNext() ? it.next() : DriveApp.createFolder('OC a proveedores');
