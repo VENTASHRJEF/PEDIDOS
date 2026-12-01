@@ -192,7 +192,7 @@ function pintarOC(){var q=$("#qo").value.trim().toLowerCase();
  var vis=C.ocs.filter(function(o){return !q||[o.oc,o.proveedor,o.productos].join(" ").toLowerCase().indexOf(q)>=0});
  $("#lista-oc").innerHTML=vis.length?vis.map(function(o){var a=window.MODO_APP?'<button data-ocpdf="'+esc(o.oc)+'">Ver PDF</button>':'<a href="'+esc(o.pdf)+'" target="_blank" rel="noopener">Ver PDF</a>';
   if(o.estado==="Borrador")a+='<button data-oced="'+esc(o.oc)+'">Editar</button><button class="send" data-ocsend="'+esc(o.oc)+'">Enviar al proveedor</button><button data-ocst="Anulada" data-oc="'+esc(o.oc)+'">Anular</button>';
-  else if(o.estado==="Enviada")a+='<button data-ocst="Recibida" data-oc="'+esc(o.oc)+'">Marcar recibida</button><button data-ocst="Anulada" data-oc="'+esc(o.oc)+'">Anular</button>';
+  else if(o.estado==="Enviada")a+='<button data-ocsend="'+esc(o.oc)+'">Reenviar</button><button data-ocst="Recibida" data-oc="'+esc(o.oc)+'">Marcar recibida</button><button data-ocst="Anulada" data-oc="'+esc(o.oc)+'">Anular</button>';
   return '<article class="order '+esc(o.estado)+'"><div class="top"><div><span class="code">'+esc(o.oc)+'</span> · <span class="who">'+esc(o.proveedor)+'</span></div><span class="pill '+esc(o.estado)+'">'+esc(o.estado)+'</span></div>'+
   '<div class="meta"><span>'+fecha(o.fecha)+'</span><span><b>'+plata(o.total)+'</b> con IVA</span>'+(o.entrega?'<span>Entrega '+esc(o.entrega.split("-").reverse().join("/"))+'</span>':'')+'<span>'+esc(o.pago)+'</span>'+(o.enviada?'<span>Enviada '+fecha(o.enviada)+'</span>':'')+'</div>'+
   '<ul>'+o.productos.split(" | ").map(function(p){return "<li>"+esc(p)+"</li>"}).join("")+'</ul>'+(o.obs?'<div class="meta">'+esc(o.obs)+'</div>':'')+'<div class="acts">'+a+'</div></article>'}).join("")
