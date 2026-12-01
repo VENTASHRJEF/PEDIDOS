@@ -406,15 +406,17 @@ function hojaProductos_() {
     if (n > 1) sh.getRange(2, 7, n - 1, 1).setValues(sh.getRange(2, 1, n - 1, 1).getValues().map(function (r) {
       var p = porCodigo[String(r[0]).trim()]; return [p ? ivaInicial_(p) : 15]; }));
   }
-  // Productos nuevos del catálogo (diciembre 2026): se agregan una sola vez si no están
+  // Productos nuevos del catálogo: cada código se agrega una sola vez (si después lo borra, no vuelve)
   var props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('CATALOGO_V2') && n > 1) {
+  var hechos = (props.getProperty('PROD_SEMBRADOS') || '').split(',');
+  var faltan = CATALOGO_INICIAL.filter(function (p) { return hechos.indexOf(p.c) < 0; });
+  if (faltan.length) {
     var hay = {};
-    sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { hay[String(r[0]).trim()] = 1; });
-    var nuevos = CATALOGO_INICIAL.filter(function (p) { return !hay[p.c]; }).map(function (p) { return [p.c, p.g, p.n, 'SÍ', '', '', ivaInicial_(p)]; });
+    if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { hay[String(r[0]).trim()] = 1; });
+    var nuevos = faltan.filter(function (p) { return !hay[p.c]; }).map(function (p) { return [p.c, p.g, p.n, 'SÍ', '', '', ivaInicial_(p)]; });
     if (nuevos.length) sh.getRange(n + 1, 1, nuevos.length, COL_PRODUCTOS.length).setValues(nuevos);
+    props.setProperty('PROD_SEMBRADOS', CATALOGO_INICIAL.map(function (p) { return p.c; }).concat(hechos).filter(function (c, i, a) { return c && a.indexOf(c) === i; }).join(','));
   }
-  props.setProperty('CATALOGO_V2', '1');
   return sh;
 }
 /** Convierte un enlace de Google Drive en un enlace directo de imagen. */
@@ -731,16 +733,23 @@ var PROVEEDORES_INICIALES = [
   ['ALIMENTOS DEL HUERTO S.A. HUERTOSA', '1791295161001', 'De los Arupos E9-50 y calle E9, barrio Cristianía (frente a Punto Química), Quito'],
   ['MEGA POPULAR S.C.C', '1793221037001', 'Av. La Prensa N52-27 y La Florida, Quito', 'facturacion@megalibreriapopular.com'],
   ['ECUAEMPAQUES S.A', '1791350529001', 'Isaac Albéniz E5-101 y El Morlán, Quito'],
-  ['CEVALLOS MYRIAM MAGDALENA', '1706515036001', 'Av. Carapungo OE9-20 y Calixto Muzo, Quito']];
+  ['CEVALLOS MYRIAM MAGDALENA', '1706515036001', 'Av. Carapungo OE9-20 y Calixto Muzo, Quito'],
+  ['VALLEJO MOSCOSO ANDRES LEONARDO (DIST-DIAVMA)', '1721407987001', 'Calle OE7B N44-32 y Francisco de la Pita, Quito'],
+  ['DISTRIBUIDORA PAUL CARRERA DISPC SAS', '1793201799001', 'Los Eucaliptos E4-60 y Av. Eloy Alfaro, Quito', '', 'Crédito 30 días'],
+  ['TEXTILES PLANOS ANGOSTOS TEXPLAN', '1792041252001', 'Pasaje E3 N65-129 y Manuel Ambrosi, Quito', '', 'Crédito 8 días']];
 function cargarProveedoresIniciales_() {
+  // Cada proveedor de la lista se carga una sola vez (si después lo borra, no vuelve a aparecer)
   var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('PROV_INICIALES')) return;
-  props.setProperty('PROV_INICIALES', '1');
+  var hechos = (props.getProperty('PROV_SEMBRADOS') || '').split(',');
+  var faltan = PROVEEDORES_INICIALES.filter(function (p) { return hechos.indexOf(p[1]) < 0; });
+  if (!faltan.length) return;
   var sh = hojaSimple_('Proveedores', COL_PROV), ya = {};
   filas_(sh, COL_PROV.length).forEach(function (r) { ya[soloNumeros_(r[2])] = 1; });
-  PROVEEDORES_INICIALES.forEach(function (p) {
-    if (!ya[p[1]]) guardarProveedor({ razon: p[0], ruc: p[1], direccion: p[2], correo: p[3] || '', pago: '' });
+  faltan.forEach(function (p) {
+    if (!ya[p[1]]) guardarProveedor({ razon: p[0], ruc: p[1], direccion: p[2], correo: p[3] || '', pago: p[4] || '' });
+    hechos.push(p[1]);
   });
+  props.setProperty('PROV_SEMBRADOS', hechos.filter(String).join(','));
 }
 function obtenerProveedores() {
   exigirDuena_();
