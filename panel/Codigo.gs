@@ -100,7 +100,12 @@ function repararFormulas_(sh, col) {
   var rg = sh.getRange(2, col, n - 1, 1), f = rg.getFormulas();
   f.forEach(function (x, i) { if (x[0]) sh.getRange(i + 2, col).setValue("'" + x[0].replace(/^=/, '')); });
 }
-function soloNumeros_(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+function soloNumeros_(v) {
+  var d = String(v == null ? '' : v).replace(/\D/g, '');
+  // La hoja guarda el RUC como número y se come el 0 inicial (ej. 0940654874001 → 940654874001): se lo devolvemos
+  if (typeof v === 'number' && (d.length === 9 || d.length === 12)) d = '0' + d;
+  return d;
+}
 
 /** Días de crédito autorizados (0 = sin crédito). */
 function diasCredito_(valor) {
