@@ -810,7 +810,8 @@ function datosEmpresa() {
   return { ruc: p.getProperty('EMPRESA_RUC') || '1793219165001', direccion: p.getProperty('EMPRESA_DIRECCION') || 'Leopoldo Arcos 3 y N54, Quito',
     telefono: p.getProperty('EMPRESA_TELEFONO') || '0963071265',
     firmaNombre: p.getProperty('EMPRESA_FIRMA_NOMBRE') || '', firmaCargo: p.getProperty('EMPRESA_FIRMA_CARGO') || 'Gerente General',
-    tieneSello: !!p.getProperty('EMPRESA_SELLO_ID') };
+    tieneSello: !!p.getProperty('EMPRESA_SELLO_ID'), correoCompras: p.getProperty('EMPRESA_CORREO_COMPRAS') || '',
+    aliasCompras: (function () { try { var c = (p.getProperty('EMPRESA_CORREO_COMPRAS') || '').toLowerCase(); return !!c && GmailApp.getAliases().map(function (x) { return String(x).toLowerCase(); }).indexOf(c) >= 0; } catch (e) { return false; } })() };
 }
 function guardarDatosEmpresa(d) {
   exigirDuena_();
@@ -826,6 +827,7 @@ function guardarDatosEmpresa(d) {
     p.setProperty('EMPRESA_SELLO_ID', f.getId());
   }
   if (d.quitarSello) p.deleteProperty('EMPRESA_SELLO_ID');
+  if (d.correoCompras !== undefined) p.setProperty('EMPRESA_CORREO_COMPRAS', String(d.correoCompras || '').trim().toLowerCase());
   return datosEmpresa();
 }
 
@@ -906,7 +908,7 @@ function crearPdfOC_(oc) {
   var html = '<html><body style="font-family:Arial,sans-serif;font-size:11px;color:#18222f">' +
     '<table style="width:100%"><tr><td>' + (logo ? '<img src="' + logo + '" style="height:70px">' : '') + '</td>' +
     '<td style="text-align:right">' + (marcas ? '<div style="margin-bottom:6px">' + marcas + '</div>' : '') + '<div style="font-size:18px;font-weight:bold">ORDEN DE COMPRA</div><div style="font-size:15px">' + esc(oc.oc) + '</div><div>Fecha: ' + f + '</div></td></tr></table>' +
-    '<p style="margin:8px 0"><b>CORPORACIÓN HRJEF S.A.S.</b>' + (e.ruc ? ' · RUC ' + esc(e.ruc) : '') + '<br>' + esc([e.direccion, e.telefono, CORREO_VENTAS].filter(String).join(' · ')) + '</p>' +
+    '<p style="margin:8px 0"><b>CORPORACIÓN HRJEF S.A.S.</b>' + (e.ruc ? ' · RUC ' + esc(e.ruc) : '') + '<br>' + esc([e.direccion, e.telefono, e.correoCompras || CORREO_VENTAS].filter(String).join(' · ')) + '</p>' +
     '<table style="width:100%;border-collapse:collapse;margin:8px 0" cellpadding="5"><tr style="background:#e8eefc"><td colspan="2"><b>PROVEEDOR</b></td></tr>' +
     '<tr><td style="width:50%"><b>' + esc(p.razon) + '</b>' + (p.ruc ? '<br>RUC: ' + esc(p.ruc) : '') + (p.contacto ? '<br>Contacto: ' + esc(p.contacto) : '') + '</td>' +
     '<td>' + esc([p.telefono, p.correo].filter(String).join(' · ')) + (p.direccion ? '<br>' + esc(p.direccion) : '') + '</td></tr></table>' +
@@ -945,11 +947,19 @@ function enviarOC(num) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) throw new Error('El proveedor no tiene un correo válido. Edítalo en la pestaña Proveedores y vuelve a guardar la orden.');
   var pdf = DriveApp.getFileById(idDrive_(r[15])).getBlob();
   var entrega = r[7] instanceof Date ? Utilities.formatDate(r[7], Session.getScriptTimeZone(), 'dd/MM/yyyy') : (String(r[7]) || 'por confirmar');
-  MailApp.sendEmail({ to: correo, subject: 'ORDEN DE COMPRA ' + num + ' - Corporación HRJEF S.A.S.',
-    body: 'Estimados ' + r[4] + ',\n\nAdjuntamos nuestra orden de compra ' + num + ' por un total de ' + dinero_(Number(r[13])) + ' (IVA incluido).\n' +
+  // Sale desde el correo de compras si está configurado como "Enviar como" en el Gmail de ventas@; si no, desde ventas@ con respuesta a compras
+  var compras = datosEmpresa().correoCompras || CORREO_VENTAS;
+  var cuerpo = 'Estimados ' + r[4] + ',\n\nAdjuntamos nuestra orden de compra ' + num + ' por un total de ' + dinero_(Number(r[13])) + ' (IVA incluido).\n' +
       'Fecha de entrega: ' + entrega + '\nLugar de entrega: ' + (r[8] || 'por confirmar') + '\nForma de pago: ' + (r[9] || 'por convenir') + '\n\n' +
-      'Por favor, confírmenos la recepción de esta orden y la fecha de entrega, e incluya el número ' + num + ' en su factura.\n\nIMPORTANTE: ' + AVISO_PRECIOS_OC + '\n\nSaludos cordiales,\nCorporación HRJEF S.A.S.\n' + CORREO_VENTAS,
-    attachments: [pdf], name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
+      'Por favor, confírmenos la recepción de esta orden y la fecha de entrega, e incluya el número ' + num + ' en su factura.\n\nIMPORTANTE: ' + AVISO_PRECIOS_OC + '\n\nSaludos cordiales,\nCompras - Corporación HRJEF S.A.S.\n' + compras;
+  var asunto = 'ORDEN DE COMPRA ' + num + ' - Corporación HRJEF S.A.S.';
+  var alias = [];
+  try { alias = GmailApp.getAliases().map(function (x) { return String(x).toLowerCase(); }); } catch (e) { console.warn('Alias: ' + e); }
+  if (compras !== CORREO_VENTAS && alias.indexOf(compras.toLowerCase()) >= 0) {
+    GmailApp.sendEmail(correo, asunto, cuerpo, { from: compras, name: 'Compras Corporación HRJEF', replyTo: compras, attachments: [pdf] });
+  } else {
+    MailApp.sendEmail({ to: correo, subject: asunto, body: cuerpo, attachments: [pdf], name: 'Compras Corporación HRJEF', replyTo: compras });
+  }
   sh.getRange(k + 2, 3).setValue('Enviada');
   sh.getRange(k + 2, 17).setValue(new Date());
   return true;
