@@ -732,7 +732,7 @@ var PROVEEDORES_INICIALES = [
   ['THE TESALIA SPRINGS COMPANY S.A.', '1790005739001', 'Av. Maldonado S34-370 y Manglar Alto, frente a Confiteca, sector Guajaló, Quito'],
   ['ALIMENTOS DEL HUERTO S.A. HUERTOSA', '1791295161001', 'De los Arupos E9-50 y calle E9, barrio Cristianía (frente a Punto Química), Quito'],
   ['MEGA POPULAR S.C.C', '1793221037001', 'Av. La Prensa N52-27 y La Florida, Quito', 'facturacion@megalibreriapopular.com'],
-  ['ECUAEMPAQUES S.A', '1791350529001', 'Isaac Albéniz E5-101 y El Morlán, Quito'],
+  ['ECUAEMPAQUES S.A', '1791350529001', 'Isaac Albéniz E5-101 y El Morlán, Quito', 'rhidalgo@ecuaempaques.com'],
   ['CEVALLOS MYRIAM MAGDALENA', '1706515036001', 'Av. Carapungo OE9-20 y Calixto Muzo, Quito'],
   ['VALLEJO MOSCOSO ANDRES LEONARDO (DIST-DIAVMA)', '1721407987001', 'Calle OE7B N44-32 y Francisco de la Pita, Quito'],
   ['DISTRIBUIDORA PAUL CARRERA DISPC SAS', '1793201799001', 'Los Eucaliptos E4-60 y Av. Eloy Alfaro, Quito', '', 'Crédito 30 días'],
