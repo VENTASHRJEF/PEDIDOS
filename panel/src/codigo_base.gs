@@ -397,7 +397,10 @@ function doGet(e) {
 
 /* ================= Hoja Productos (disponible, foto, mínimo) ================= */
 var HOJA_PRODUCTOS = 'Productos';
-var RENOMBRAR_PRODUCTOS = {"FIBRA LIMPIADORA MASTER": "FIBRA VERDE ESTRELLA 10 X 15 CM", "CERVEZA HEINEKEN LATA 269 ML": "CERVEZA HEINEKEN LATA 269 ML (SIX PACK)", "CERVEZA AMSTEL LATA 269 ML": "CERVEZA AMSTEL LATA 269 ML (SIX PACK)", "CERVEZA HEINEKEN LATA 355 ML": "CERVEZA HEINEKEN LATA 355 ML (SIX PACK)", "CERVEZA AMSTEL LATA 355 ML": "CERVEZA AMSTEL LATA 355 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 330 ML": "CERVEZA HEINEKEN BOTELLA 330 ML (SIX PACK)", "CERVEZA AMSTEL BOTELLA 330 ML": "CERVEZA AMSTEL BOTELLA 330 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 600 ML": "CERVEZA HEINEKEN BOTELLA 600 ML (JABA DE 12 UNIDADES)", "CERVEZA AMSTEL BOTELLA 600 ML": "CERVEZA AMSTEL BOTELLA 600 ML (JABA DE 12 UNIDADES)"};
+var RENOMBRAR_PRODUCTOS = {"ESTROPAJO PLATA ESTRELLA (PRESENTACIÓN 18 X 50)": "ESTROPAJO PLATA ESTRELLA (UNIDAD)", "FIBRA LIMPIADORA MASTER": "FIBRA VERDE ESTRELLA 10 X 15 CM", "CERVEZA HEINEKEN LATA 269 ML": "CERVEZA HEINEKEN LATA 269 ML (SIX PACK)", "CERVEZA AMSTEL LATA 269 ML": "CERVEZA AMSTEL LATA 269 ML (SIX PACK)", "CERVEZA HEINEKEN LATA 355 ML": "CERVEZA HEINEKEN LATA 355 ML (SIX PACK)", "CERVEZA AMSTEL LATA 355 ML": "CERVEZA AMSTEL LATA 355 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 330 ML": "CERVEZA HEINEKEN BOTELLA 330 ML (SIX PACK)", "CERVEZA AMSTEL BOTELLA 330 ML": "CERVEZA AMSTEL BOTELLA 330 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 600 ML": "CERVEZA HEINEKEN BOTELLA 600 ML (JABA DE 12 UNIDADES)", "CERVEZA AMSTEL BOTELLA 600 ML": "CERVEZA AMSTEL BOTELLA 600 ML (JABA DE 12 UNIDADES)"};
+var COL_NOMBRE_COMPRA = 'Nombre para compras (opcional)';
+// Productos que se venden en una unidad y se compran en otra (nombre que sale en las OC)
+var NOMBRE_COMPRA_INICIAL = { 'LIM020': 'ESTROPAJO PLATA ESTRELLA (PAQUETE 18 X 50)' };
 var COL_PRODUCTOS = ['Código', 'Categoría', 'Nombre', 'Disponible', 'Foto (enlace)', 'Mínimo (unidades)', 'IVA %'];
 function ivaInicial_(p) { return p.i === 0 ? 0 : 15; }
 function hojaProductos_() {
@@ -425,6 +428,15 @@ function hojaProductos_() {
     sh.getRange(1, 7).setValue('IVA %').setFontWeight('bold');
     if (n > 1) sh.getRange(2, 7, n - 1, 1).setValues(sh.getRange(2, 1, n - 1, 1).getValues().map(function (r) {
       var p = porCodigo[String(r[0]).trim()]; return [p ? ivaInicial_(p) : 15]; }));
+  }
+  // Columna "Nombre para compras": si tiene algo, ese nombre (y su unidad) sale en las OC; ventas sigue con el nombre normal
+  if (String(sh.getRange(1, 8).getValue()).trim() !== COL_NOMBRE_COMPRA) sh.getRange(1, 8).setValue(COL_NOMBRE_COMPRA).setFontWeight('bold');
+  var propsNc = PropertiesService.getScriptProperties(), ncHechos = (propsNc.getProperty('NC_SEMBRADOS') || '').split(',');
+  var ncFaltan = Object.keys(NOMBRE_COMPRA_INICIAL).filter(function (c) { return ncHechos.indexOf(c) < 0; });
+  if (ncFaltan.length && n > 1) {
+    var cods = sh.getRange(2, 1, n - 1, 1).getValues();
+    cods.forEach(function (r, i) { var c = String(r[0]).trim(); if (ncFaltan.indexOf(c) >= 0 && !String(sh.getRange(i + 2, 8).getValue()).trim()) sh.getRange(i + 2, 8).setValue(NOMBRE_COMPRA_INICIAL[c]); });
+    propsNc.setProperty('NC_SEMBRADOS', ncHechos.concat(ncFaltan).filter(String).join(','));
   }
   // Productos nuevos del catálogo: cada código se agrega una sola vez (si después lo borra, no vuelve)
   var props = PropertiesService.getScriptProperties();
@@ -834,8 +846,8 @@ function guardarDatosEmpresa(d) {
 /** Todo lo que necesita la pestaña Compras: proveedores, productos, órdenes y últimos precios. */
 function obtenerCompras() {
   exigirDuena_();
-  var prods = filas_(hojaProductos_(), COL_PRODUCTOS.length).filter(function (r) { return String(r[2]).trim(); })
-    .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase(), i: String(r[6]).trim() === '' ? 15 : Number(r[6]) || 0 }; });
+  var prods = filas_(hojaProductos_(), COL_PRODUCTOS.length + 1).filter(function (r) { return String(r[2]).trim(); })
+    .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: (String(r[7] || '').trim() || String(r[2]).trim()).toUpperCase(), i: String(r[6]).trim() === '' ? 15 : Number(r[6]) || 0 }; });
   var precios = {}, ocs = filas_(hojaSimple_('Órdenes de compra a proveedores', COL_OCP), COL_OCP.length).map(function (r, i) {
     var det = {}; try { det = JSON.parse(r[17] || '{}'); } catch (e) {}
     (det.lineas || []).forEach(function (l) { precios[l.c || l.n] = l.precio; precios[String(r[3]) + '|' + (l.c || l.n)] = l.precio; });   // queda el precio de la OC más reciente (general y por proveedor)

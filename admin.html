@@ -215,7 +215,7 @@ $("#f-cli").addEventListener("submit",function(e){e.preventDefault();var c={};Ob
 /* ---------- Compras (órdenes de compra a proveedores) ---------- */
 var C={proveedores:[],productos:[],ocs:[],precios:{},empresa:{}},editando="";
 function plata(n){return "$"+(Math.round((+n||0)*100)/100).toFixed(2)}
-function unidad(n){return /SIX PACK/i.test(n)?"six packs":/JABA/i.test(n)?"jabas":"unidades"}
+function unidad(n){return /SIX PACK/i.test(n)?"six packs":/JABA/i.test(n)?"jabas":/\(PAQUETE/i.test(n)?"paquetes":/\(CAJA/i.test(n)?"cajas":"unidades"}
 function cargarCompras(){$("#lista-oc").innerHTML=$("#lista-prv").innerHTML='<div class="empty">Cargando…</div>';
  google.script.run.withSuccessHandler(function(d){C=d;pintarOC();pintarProv();$("#e-ruc").value=d.empresa.ruc;$("#e-tel").value=d.empresa.telefono;$("#e-dir").value=d.empresa.direccion;$("#e-cc").value=d.empresa.correoCompras||"";$("#e-cc-st").textContent=d.empresa.correoCompras?(d.empresa.aliasCompras?"✓ listo, las OC salen desde este correo":"⚠ falta agregarlo como “Enviar como” en el Gmail de ventas@; mientras tanto salen de ventas@ y las respuestas llegan a este correo"):"";$("#e-fn").value=d.empresa.firmaNombre||"";$("#e-fc").value=d.empresa.firmaCargo||"";$("#e-sello-st").textContent=d.empresa.tieneSello?"✓ ya tiene sello guardado (suba otro solo si quiere cambiarlo)":"(opcional)";if(!d.empresa.ruc)$("#empresa").open=true})
  .withFailureHandler(function(e){$("#lista-oc").innerHTML=$("#lista-prv").innerHTML='<div class="empty err">'+esc(e.message)+'</div>'}).obtenerCompras()}
