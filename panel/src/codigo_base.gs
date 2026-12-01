@@ -707,8 +707,26 @@ function provObj_(r) {
   return { codigo: String(r[0]), razon: String(r[1]), ruc: soloNumeros_(r[2]), contacto: String(r[3]), correo: String(r[4]),
     telefono: String(r[5]), direccion: String(r[6]), pago: String(r[7]) };
 }
+// Proveedores principales (tomados de sus facturas). Se cargan solos la primera vez, con códigos PRHRJ567020…
+var PROVEEDORES_INICIALES = [
+  ['THE TESALIA SPRINGS COMPANY S.A.', '1790005739001', 'Av. Maldonado S34-370 y Manglar Alto, frente a Confiteca, sector Guajaló, Quito'],
+  ['ALIMENTOS DEL HUERTO S.A. HUERTOSA', '1791295161001', 'De los Arupos E9-50 y calle E9, barrio Cristianía (frente a Punto Química), Quito'],
+  ['MEGA POPULAR S.C.C', '1793221037001', 'Av. La Prensa N52-27 y La Florida, Quito', 'facturacion@megalibreriapopular.com'],
+  ['ECUAEMPAQUES S.A', '1791350529001', 'Isaac Albéniz E5-101 y El Morlán, Quito'],
+  ['CEVALLOS MYRIAM MAGDALENA', '1706515036001', 'Av. Carapungo OE9-20 y Calixto Muzo, Quito']];
+function cargarProveedoresIniciales_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('PROV_INICIALES')) return;
+  props.setProperty('PROV_INICIALES', '1');
+  var sh = hojaSimple_('Proveedores', COL_PROV), ya = {};
+  filas_(sh, COL_PROV.length).forEach(function (r) { ya[soloNumeros_(r[2])] = 1; });
+  PROVEEDORES_INICIALES.forEach(function (p) {
+    if (!ya[p[1]]) guardarProveedor({ razon: p[0], ruc: p[1], direccion: p[2], correo: p[3] || '', pago: '' });
+  });
+}
 function obtenerProveedores() {
   exigirDuena_();
+  cargarProveedoresIniciales_();
   return filas_(hojaSimple_('Proveedores', COL_PROV), COL_PROV.length).filter(function (r) { return r[0]; }).map(provObj_);
 }
 var PRIMER_CODIGO_PROV = 20;
@@ -739,7 +757,9 @@ function guardarProveedor(p) {
 
 function datosEmpresa() {
   var p = PropertiesService.getScriptProperties();
-  return { ruc: p.getProperty('EMPRESA_RUC') || '', direccion: p.getProperty('EMPRESA_DIRECCION') || '', telefono: p.getProperty('EMPRESA_TELEFONO') || '' };
+  // Si aún no los guardó desde el panel, usa los datos que aparecen en sus facturas
+  return { ruc: p.getProperty('EMPRESA_RUC') || '1793219165001', direccion: p.getProperty('EMPRESA_DIRECCION') || 'Leopoldo Arcos 3 y N54, Quito',
+    telefono: p.getProperty('EMPRESA_TELEFONO') || '0963071265' };
 }
 function guardarDatosEmpresa(d) {
   exigirDuena_();
