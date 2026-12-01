@@ -54,7 +54,7 @@ label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.85re
 <label>Clave<input id="l-clave" type="password" autocomplete="current-password" required></label>
 <label style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="l-rec" style="width:auto"> Recordar en este teléfono</label>
 <p class="sub err" id="l-msg"></p><button class="btn" id="l-btn" type="submit">Entrar</button>
-<a href="./" class="sub" style="color:var(--accent)">← Volver a hacer pedidos</a></form></div>
+<a href="./" class="sub" style="color:var(--accent)">← Volver al inicio</a></form></div>
 <div class="wrap" id="app" hidden>
 <div><h1>Panel de pedidos</h1><p class="sub" id="upd">Cargando…</p></div>
 <nav class="tabs"><button id="t-ped" aria-selected="true">Pedidos</button><button id="t-cli" aria-selected="false">Clientes</button><button id="t-com" aria-selected="false">Compras</button><button id="t-prv" aria-selected="false">Proveedores</button></nav>
@@ -138,7 +138,7 @@ function guardada(){try{return localStorage.getItem("compras-clave")||sessionSto
 function salir(m){CLAVE="";try{localStorage.removeItem("compras-clave");sessionStorage.removeItem("compras-clave")}catch(e){}
  document.getElementById("login").hidden=false;document.getElementById("app").hidden=true;document.getElementById("l-msg").textContent=m||"";document.getElementById("l-clave").value=""}
 window.iniciarApp=function(){document.getElementById("t-ped").hidden=document.getElementById("t-cli").hidden=true;document.querySelector("h1").textContent="Compras HRJEF";
- document.getElementById("upd").textContent="Solo administración";document.getElementById("upd").insertAdjacentHTML("beforebegin",'<p class="sub"><a href="./" style="color:var(--accent)">Ir a pedidos</a> · <a href="#" id="salir" style="color:var(--accent)">Salir</a></p>');
+ document.getElementById("upd").textContent="Solo administración";document.getElementById("upd").insertAdjacentHTML("beforebegin",'<p class="sub"><a href="./" style="color:var(--accent)">← Inicio</a> · <a href="#" id="salir" style="color:var(--accent)">Salir</a></p>');
  document.getElementById("salir").onclick=function(e){e.preventDefault();salir("Sesión cerrada.")};
  var entrar=function(c,rec){var b=document.getElementById("l-btn"),m=document.getElementById("l-msg");CLAVE=c;b.disabled=true;m.textContent="Revisando…";
   llamar("obtenerCompras",[]).then(function(j){b.disabled=false;if(!j.ok){CLAVE="";m.textContent=j.error;document.getElementById("login").hidden=false;return}
