@@ -39,6 +39,7 @@ ul{margin:0;padding-left:18px}.acts{display:flex;flex-wrap:wrap;gap:6px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:560px){.grid{grid-template-columns:1fr}}
 .lin{display:grid;grid-template-columns:1fr 90px 110px 90px 34px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .lin .x{border:1px solid var(--line);background:var(--bg);border-radius:8px;height:38px;cursor:pointer;color:var(--bad)}
+.lin .nuevo{grid-column:1/-1;display:grid;grid-template-columns:1fr 170px 90px;gap:6px;background:var(--accent-soft);padding:8px;border-radius:9px}@media (max-width:560px){.lin .nuevo{grid-template-columns:1fr 1fr}.lin .nuevo .nn{grid-column:1/-1}}
 .lin .tt{text-align:right;font-variant-numeric:tabular-nums}.lin small{grid-column:1/-1;color:var(--muted);font-size:.78rem;margin-top:-4px}
 @media (max-width:560px){.lin{grid-template-columns:1fr 1fr 1fr 34px}.lin select{grid-column:1/-1}.lin .tt{grid-column:3}}
 .tot{display:grid;grid-template-columns:1fr auto;gap:2px 18px;justify-content:end;text-align:right;font-variant-numeric:tabular-nums}.tot b{font-size:1.05rem}
@@ -231,19 +232,23 @@ function pintarOC(){var q=$("#qo").value.trim().toLowerCase();
   '<div class="meta"><span>'+fecha(o.fecha)+'</span><span><b>'+plata(o.total)+'</b> con IVA</span>'+(o.entrega?'<span>Entrega '+esc(o.entrega.split("-").reverse().join("/"))+'</span>':'')+'<span>'+esc(o.pago)+'</span>'+(o.enviada?'<span>Enviada '+fecha(o.enviada)+'</span>':'')+'</div>'+
   '<ul>'+o.productos.split(" | ").map(function(p){return "<li>"+esc(p)+"</li>"}).join("")+'</ul>'+(o.obs?'<div class="meta">'+esc(o.obs)+'</div>':'')+'<div class="acts">'+a+'</div></article>'}).join("")
  :'<div class="empty">'+(q?"Ninguna orden coincide.":"Todavía no hay órdenes de compra. "+(C.proveedores.length?"Presiona “+ Nueva orden de compra”.":"Primero crea un proveedor en la pestaña Proveedores."))+'</div>'}
-function opcionesProd(sel){var g={},h='<option value="">Elige producto…</option>';C.productos.forEach(function(p){(g[p.g]=g[p.g]||[]).push(p)});
+function opcionesProd(sel){var g={},h='<option value="">Elige producto…</option><option value="__nuevo">+ Producto nuevo (solo compras)…</option>';C.productos.forEach(function(p){(g[p.g]=g[p.g]||[]).push(p)});
  Object.keys(g).forEach(function(k){h+='<optgroup label="'+esc(k)+'">'+g[k].map(function(p){return '<option value="'+esc(p.c)+'"'+(p.c===sel?" selected":"")+'>'+esc(p.n)+'</option>'}).join("")+'</optgroup>'});return h}
 function lineaHTML(l){l=l||{};return '<div class="lin"><select class="lp">'+opcionesProd(l.c)+'</select><input class="lc" type="number" min="0" step="any" inputmode="decimal" placeholder="Cant." value="'+(l.cant||"")+'">'+
- '<input class="lpr" type="number" min="0" step="any" inputmode="decimal" placeholder="Precio $" value="'+(l.precio!=null&&l.precio!==""?l.precio:"")+'"><span class="tt">$0.00</span><button type="button" class="x" title="Quitar">×</button><small class="lu"></small></div>'}
+ '<input class="lpr" type="number" min="0" step="any" inputmode="decimal" placeholder="Precio $" value="'+(l.precio!=null&&l.precio!==""?l.precio:"")+'"><span class="tt">$0.00</span><button type="button" class="x" title="Quitar">×</button>'+
+ '<div class="nuevo" hidden><input class="nn" placeholder="Nombre del producto nuevo" autocapitalize="characters"><select class="ng">'+categorias().map(function(g){return '<option>'+esc(g)+'</option>'}).join("")+'</select><select class="ni"><option value="15">IVA 15%</option><option value="0">IVA 0%</option></select></div><small class="lu"></small></div>'}
+function categorias(){var g=[];C.productos.forEach(function(p){if(p.g&&g.indexOf(p.g)<0)g.push(p.g)});return g.length?g:["Limpieza","Suministros de oficina","Alimentos","Bebidas","Cervezas","Servicios"]}
 function recalcular(){var sub=0,grav=0;document.querySelectorAll("#o-lineas .lin").forEach(function(r){var c=+r.querySelector(".lc").value||0,p=+r.querySelector(".lpr").value||0,t=Math.round(c*p*100)/100;sub+=t;r.querySelector(".tt").textContent=plata(t);
+  var nv=r.querySelector(".lp").value==="__nuevo";r.querySelector(".nuevo").hidden=!nv;
+  if(nv){if(r.querySelector(".ni").value!=="0")grav+=t;r.querySelector(".lu").textContent="Producto nuevo: se crea con su código al guardar. Solo para compras (no sale en la página de ventas).";return}
   var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0];if(!pr||pr.i!==0)grav+=t;r.querySelector(".lu").textContent=pr?"Cantidad en "+unidad(pr.n)+(pr.c?" · "+pr.c:"")+(pr.i===0?" · IVA 0%":""):""});
  var iva=Math.round(grav*15)/100;$("#o-sub").textContent=plata(sub);$("#o-iva").textContent=plata(iva);$("#o-tot").textContent=plata(sub+iva)}
-$("#o-lineas").addEventListener("input",recalcular);
+$("#o-lineas").addEventListener("input",recalcular);$("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("ni"))recalcular()});
 // Precio sugerido: última OC a este proveedor → precio de su factura (pestaña Precios de compra) → última OC a cualquiera
 function precioSugerido(c){var ruc=$("#o-ruc").value.replace(/\D/g,""),pv=provActual,pc=(C.preciosCompra||{})[ruc]||{};
  if(pv&&C.precios[pv.codigo+"|"+c]!=null)return C.precios[pv.codigo+"|"+c];if(pc[c]!=null)return pc[c];return C.precios[c]}
 function llenarPrecios(){document.querySelectorAll("#o-lineas .lin").forEach(function(r){var pr=r.querySelector(".lpr"),c=r.querySelector(".lp").value;if(c&&!pr.value){var v=precioSugerido(c);if(v!=null)pr.value=v}});recalcular()}
-$("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("lp")){var r=e.target.closest(".lin"),pr=r.querySelector(".lpr");pr.value="";var v=precioSugerido(e.target.value);if(v!=null)pr.value=v;recalcular()}});
+$("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("lp")){var r=e.target.closest(".lin"),pr=r.querySelector(".lpr");pr.value="";var v=e.target.value==="__nuevo"?null:precioSugerido(e.target.value);if(v!=null)pr.value=v;recalcular();if(e.target.value==="__nuevo")r.querySelector(".nn").focus()}});
 $("#o-lineas").addEventListener("click",function(e){if(e.target.classList.contains("x")){e.target.closest(".lin").remove();if(!document.querySelector("#o-lineas .lin"))$("#o-add").click();recalcular()}});
 $("#o-add").onclick=function(){$("#o-lineas").insertAdjacentHTML("beforeend",lineaHTML());recalcular()};
 function abrirOC(o){o=o||{};editando=o.oc||"";
@@ -261,7 +266,9 @@ $("#o-ruc").addEventListener("input",function(){provDesdeRuc(false);llenarPrecio
 $("#nueva-oc").onclick=function(){abrirOC(null)};$("#o-cancelar").onclick=function(){$("#f-oc").hidden=true};
 $("#f-oc").addEventListener("submit",function(e){e.preventDefault();var m=$("#o-msg");
  var lineas=[].map.call(document.querySelectorAll("#o-lineas .lin"),function(r){var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0]||{};
-  return {c:pr.c||"",n:pr.n||"",u:pr.n?unidad(pr.n):"",iva:pr.i===0?0:15,cant:r.querySelector(".lc").value,precio:r.querySelector(".lpr").value}}).filter(function(l){return l.n});
+  if(r.querySelector(".lp").value==="__nuevo"){var nn=r.querySelector(".nn").value.trim().toUpperCase();return {c:"",n:nn,nuevo:{n:nn,g:r.querySelector(".ng").value,i:+r.querySelector(".ni").value},u:unidad(nn),iva:+r.querySelector(".ni").value,cant:r.querySelector(".lc").value,precio:r.querySelector(".lpr").value,falta:!nn}}
+  return {c:pr.c||"",n:pr.n||"",u:pr.n?unidad(pr.n):"",iva:pr.i===0?0:15,cant:r.querySelector(".lc").value,precio:r.querySelector(".lpr").value}}).filter(function(l){return l.n||l.falta});
+ if(lineas.some(function(l){return l.falta})){m.innerHTML='<span class="err">Escriba el nombre del producto nuevo.</span>';return}
  var rr=$("#o-ruc").value.replace(/\D/g,"");if(rr.length!==13&&rr.length!==10){m.innerHTML='<span class="err">Escriba el RUC del proveedor (13 números).</span>';$("#o-ruc").focus();return}
  if(!$("#o-razon").value.trim()){m.innerHTML='<span class="err">Escriba la razón social del proveedor.</span>';$("#o-razon").focus();return}
  var ce=$("#o-correo").value.trim();if(ce&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ce)){m.innerHTML='<span class="err">Revise el correo del proveedor.</span>';return}

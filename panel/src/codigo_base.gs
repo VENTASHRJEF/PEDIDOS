@@ -852,6 +852,7 @@ function guardarOC(o) {
   if (o.proveedor) o.codProv = guardarProveedor(o.proveedor);   // crea o actualiza el proveedor desde la misma orden
   var prov = obtenerProveedores().filter(function (p) { return p.codigo === o.codProv; })[0];
   if (!prov) throw new Error('Elige un proveedor.');
+  (o.lineas || []).forEach(function (l) { if (l.nuevo && String(l.nuevo.n || '').trim()) { var np = crearProductoCompra_(l.nuevo); l.c = np.c; l.n = np.n; l.iva = np.i; } });
   var lineas = (o.lineas || []).map(function (l) {
     var cant = Number(l.cant) || 0, precio = Math.round((Number(l.precio) || 0) * 10000) / 10000;
     return { c: String(l.c || ''), n: String(l.n || '').trim(), u: String(l.u || 'unidades'), cant: cant, precio: precio, total: Math.round(cant * precio * 100) / 100,
@@ -1029,4 +1030,19 @@ function selloPdf_() {
   var id = PropertiesService.getScriptProperties().getProperty('EMPRESA_SELLO_ID');
   if (id) { try { var b = DriveApp.getFileById(id).getBlob(); SELLO_CACHE_ = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { console.warn('Sello: ' + e); } }
   return SELLO_CACHE_;
+}
+
+/** Crea un producto desde una orden de compra (queda "Disponible: NO" para que no salga en la página de ventas). Si ya existe con ese nombre, usa ese. */
+var PREFIJOS_CAT = { 'cervezas': 'CER', 'limpieza': 'LIM', 'suministros de oficina': 'OFI', 'alimentos': 'ALI', 'servicios': 'SER', 'bebidas': 'BEB' };
+function crearProductoCompra_(p) {
+  var nombre = String(p.n || '').trim().toUpperCase().slice(0, 150), cat = String(p.g || 'Otros').trim(), iva = Number(p.i) === 0 ? 0 : 15;
+  var sh = hojaProductos_(), n = sh.getLastRow();
+  var filas = n > 1 ? sh.getRange(2, 1, n - 1, COL_PRODUCTOS.length).getValues() : [];
+  for (var i = 0; i < filas.length; i++) if (String(filas[i][2]).trim().toUpperCase() === nombre) return { c: String(filas[i][0]), n: nombre, i: String(filas[i][6]) === '0' ? 0 : 15 };
+  var pre = PREFIJOS_CAT[cat.toLowerCase()] || cat.normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'OTR';
+  var max = 0;
+  filas.forEach(function (r) { var m = String(r[0]).match(new RegExp('^' + pre + '(\\d+)$')); if (m) max = Math.max(max, +m[1]); });
+  var codigo = pre + String(max + 1).padStart(3, '0');
+  sh.appendRow([codigo, cat, txt_(nombre, 150), 'NO', '', '', iva]);
+  return { c: codigo, n: nombre, i: iva };
 }
