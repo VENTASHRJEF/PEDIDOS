@@ -378,7 +378,8 @@ function doGet(e) {
 /* ================= Hoja Productos (disponible, foto, mínimo) ================= */
 var HOJA_PRODUCTOS = 'Productos';
 var RENOMBRAR_PRODUCTOS = {"CERVEZA HEINEKEN LATA 269 ML": "CERVEZA HEINEKEN LATA 269 ML (SIX PACK)", "CERVEZA AMSTEL LATA 269 ML": "CERVEZA AMSTEL LATA 269 ML (SIX PACK)", "CERVEZA HEINEKEN LATA 355 ML": "CERVEZA HEINEKEN LATA 355 ML (SIX PACK)", "CERVEZA AMSTEL LATA 355 ML": "CERVEZA AMSTEL LATA 355 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 330 ML": "CERVEZA HEINEKEN BOTELLA 330 ML (SIX PACK)", "CERVEZA AMSTEL BOTELLA 330 ML": "CERVEZA AMSTEL BOTELLA 330 ML (SIX PACK)", "CERVEZA HEINEKEN BOTELLA 600 ML": "CERVEZA HEINEKEN BOTELLA 600 ML (JABA DE 12 UNIDADES)", "CERVEZA AMSTEL BOTELLA 600 ML": "CERVEZA AMSTEL BOTELLA 600 ML (JABA DE 12 UNIDADES)"};
-var COL_PRODUCTOS = ['Código', 'Categoría', 'Nombre', 'Disponible', 'Foto (enlace)', 'Mínimo (unidades)'];
+var COL_PRODUCTOS = ['Código', 'Categoría', 'Nombre', 'Disponible', 'Foto (enlace)', 'Mínimo (unidades)', 'IVA %'];
+function ivaInicial_(p) { return p.i === 0 ? 0 : 15; }
 function hojaProductos_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(HOJA_PRODUCTOS);
@@ -386,7 +387,7 @@ function hojaProductos_() {
     sh = ss.insertSheet(HOJA_PRODUCTOS);
     sh.getRange(1, 1, 1, COL_PRODUCTOS.length).setValues([COL_PRODUCTOS]).setFontWeight('bold');
     sh.setFrozenRows(1);
-    var filas = CATALOGO_INICIAL.map(function (p) { return [p.c, p.g, p.n, 'SÍ', '', '']; });
+    var filas = CATALOGO_INICIAL.map(function (p) { return [p.c, p.g, p.n, 'SÍ', '', '', ivaInicial_(p)]; });
     if (filas.length) sh.getRange(2, 1, filas.length, COL_PRODUCTOS.length).setValues(filas);
     sh.getRange(2, 4, Math.max(sh.getMaxRows() - 1, 1), 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(['SÍ', 'NO'], true).build());
@@ -397,6 +398,23 @@ function hojaProductos_() {
     v.forEach(function (r) { var nuevo = RENOMBRAR_PRODUCTOS[String(r[0]).trim()]; if (nuevo) { r[0] = nuevo; cambio = true; } });
     if (cambio) rg.setValues(v);
   }
+  var n = sh.getLastRow(), porCodigo = {};
+  CATALOGO_INICIAL.forEach(function (p) { porCodigo[p.c] = p; });
+  // Columna IVA % (se agregó después): se llena con 15, o 0 donde corresponde
+  if (String(sh.getRange(1, 7).getValue()).trim() !== 'IVA %') {
+    sh.getRange(1, 7).setValue('IVA %').setFontWeight('bold');
+    if (n > 1) sh.getRange(2, 7, n - 1, 1).setValues(sh.getRange(2, 1, n - 1, 1).getValues().map(function (r) {
+      var p = porCodigo[String(r[0]).trim()]; return [p ? ivaInicial_(p) : 15]; }));
+  }
+  // Productos nuevos del catálogo (diciembre 2026): se agregan una sola vez si no están
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('CATALOGO_V2') && n > 1) {
+    var hay = {};
+    sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { hay[String(r[0]).trim()] = 1; });
+    var nuevos = CATALOGO_INICIAL.filter(function (p) { return !hay[p.c]; }).map(function (p) { return [p.c, p.g, p.n, 'SÍ', '', '', ivaInicial_(p)]; });
+    if (nuevos.length) sh.getRange(n + 1, 1, nuevos.length, COL_PRODUCTOS.length).setValues(nuevos);
+  }
+  props.setProperty('CATALOGO_V2', '1');
   return sh;
 }
 /** Convierte un enlace de Google Drive en un enlace directo de imagen. */
@@ -772,7 +790,7 @@ function guardarDatosEmpresa(d) {
 function obtenerCompras() {
   exigirDuena_();
   var prods = filas_(hojaProductos_(), COL_PRODUCTOS.length).filter(function (r) { return String(r[2]).trim(); })
-    .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase() }; });
+    .map(function (r) { return { c: String(r[0]), g: String(r[1]), n: String(r[2]).trim().toUpperCase(), i: String(r[6]).trim() === '' ? 15 : Number(r[6]) || 0 }; });
   var precios = {}, ocs = filas_(hojaSimple_('Órdenes de compra a proveedores', COL_OCP), COL_OCP.length).map(function (r, i) {
     var det = {}; try { det = JSON.parse(r[17] || '{}'); } catch (e) {}
     (det.lineas || []).forEach(function (l) { precios[l.c || l.n] = l.precio; });   // queda el precio de la OC más reciente
@@ -793,11 +811,13 @@ function guardarOC(o) {
   if (!prov) throw new Error('Elige un proveedor.');
   var lineas = (o.lineas || []).map(function (l) {
     var cant = Number(l.cant) || 0, precio = Math.round((Number(l.precio) || 0) * 10000) / 10000;
-    return { c: String(l.c || ''), n: String(l.n || '').trim(), u: String(l.u || 'unidades'), cant: cant, precio: precio, total: Math.round(cant * precio * 100) / 100 };
+    return { c: String(l.c || ''), n: String(l.n || '').trim(), u: String(l.u || 'unidades'), cant: cant, precio: precio, total: Math.round(cant * precio * 100) / 100,
+      iva: Number(l.iva) === 0 ? 0 : 15 };
   }).filter(function (l) { return l.n && l.cant > 0; });
   if (!lineas.length) throw new Error('Agrega al menos un producto con cantidad.');
   var subtotal = Math.round(lineas.reduce(function (s, l) { return s + l.total; }, 0) * 100) / 100;
-  var iva = Math.round(subtotal * IVA_OC * 100) / 100, total = Math.round((subtotal + iva) * 100) / 100;
+  var sub0 = Math.round(lineas.reduce(function (s, l) { return s + (l.iva ? 0 : l.total); }, 0) * 100) / 100;
+  var iva = Math.round((subtotal - sub0) * IVA_OC * 100) / 100, total = Math.round((subtotal + iva) * 100) / 100;
   var sh = hojaSimple_('Órdenes de compra a proveedores', COL_OCP);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   var filaN, num, fecha = new Date(), pdfViejo = '';
@@ -815,12 +835,12 @@ function guardarOC(o) {
       sh.appendRow([fecha, num, 'Borrador']); filaN = sh.getLastRow();
     }
   } finally { lock.releaseLock(); }
-  var det = { lineas: lineas, subtotal: subtotal, iva: iva, total: total, entrega: String(o.entrega || '') };
+  var det = { lineas: lineas, subtotal: subtotal, sub0: sub0, iva: iva, total: total, entrega: String(o.entrega || '') };
   var oc = { oc: num, fecha: fecha, prov: prov, entrega: String(o.entrega || ''), lugar: txt_(o.lugar, 200), pago: txt_(o.pago, 60), obs: txt_(o.obs, 500), det: det };
   var pdf = crearPdfOC_(oc);
   if (pdfViejo) { try { DriveApp.getFileById(idDrive_(pdfViejo)).setTrashed(true); } catch (e) {} }
   var fila = [fecha, num, 'Borrador', prov.codigo, prov.razon, prov.ruc ? "'" + prov.ruc : '', prov.correo, oc.entrega ? "'" + oc.entrega.split('-').reverse().join('/') : '', oc.lugar, oc.pago,
-    lineas.map(function (l) { return l.cant + ' ' + l.u + ' - ' + l.n + (l.c ? ' [' + l.c + ']' : '') + ' a ' + dinero_(l.precio); }).join(' | '),
+    lineas.map(function (l) { return l.cant + ' ' + l.u + ' - ' + l.n + (l.c ? ' [' + l.c + ']' : '') + ' a ' + dinero_(l.precio) + (l.iva === 0 ? ' (IVA 0%)' : ''); }).join(' | '),
     subtotal, iva, total, oc.obs, pdf.getUrl(), '', JSON.stringify(det)];
   sh.getRange(filaN, 1, 1, fila.length).setValues([fila]);
   return { oc: num, pdf: pdf.getUrl(), total: total };
@@ -846,7 +866,9 @@ function crearPdfOC_(oc) {
     '<table style="width:100%;border-collapse:collapse" cellpadding="5" border="1" bordercolor="#d8dee7">' +
     '<tr style="background:#1f4fd1;color:#fff"><th>Código</th><th style="text-align:left">Descripción</th><th>Cantidad</th><th>Unidad</th><th>P. unitario</th><th>Total</th></tr>' +
     d.lineas.map(function (l) { return '<tr><td>' + esc(l.c) + '</td><td>' + esc(l.n) + '</td><td style="text-align:center">' + l.cant + '</td><td style="text-align:center">' + esc(l.u) +
-      '</td><td style="text-align:right">' + dinero_(l.precio) + '</td><td style="text-align:right">' + dinero_(l.total) + '</td></tr>'; }).join('') +
+      '</td><td style="text-align:right">' + dinero_(l.precio) + '</td><td style="text-align:right">' + dinero_(l.total) + (l.iva === 0 ? ' <small>(IVA 0%)</small>' : '') + '</td></tr>'; }).join('') +
+    (d.sub0 ? '<tr><td colspan="5" style="text-align:right">Subtotal IVA 0%</td><td style="text-align:right">' + dinero_(d.sub0) + '</td></tr>' +
+      '<tr><td colspan="5" style="text-align:right">Subtotal IVA 15%</td><td style="text-align:right">' + dinero_(d.subtotal - d.sub0) + '</td></tr>' : '') +
     '<tr><td colspan="5" style="text-align:right">Subtotal</td><td style="text-align:right">' + dinero_(d.subtotal) + '</td></tr>' +
     '<tr><td colspan="5" style="text-align:right">IVA ' + Math.round(IVA_OC * 100) + '%</td><td style="text-align:right">' + dinero_(d.iva) + '</td></tr>' +
     '<tr><td colspan="5" style="text-align:right"><b>TOTAL</b></td><td style="text-align:right"><b>' + dinero_(d.total) + '</b></td></tr></table>' +

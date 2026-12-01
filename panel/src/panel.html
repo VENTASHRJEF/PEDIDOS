@@ -89,7 +89,7 @@ label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:.85re
     </div>
     <div><h2 style="font-size:1rem;margin-top:6px">Productos <small class="sub">(precios sin IVA)</small></h2><div id="o-lineas"></div>
     <button type="button" class="btn sec" id="o-add" style="margin-top:8px">+ Agregar producto</button></div>
-    <div class="tot"><span>Subtotal</span><span id="o-sub">$0.00</span><span>IVA 15%</span><span id="o-iva">$0.00</span><b>Total</b><b id="o-tot">$0.00</b></div>
+    <div class="tot"><span>Subtotal</span><span id="o-sub">$0.00</span><span>IVA</span><span id="o-iva">$0.00</span><b>Total</b><b id="o-tot">$0.00</b></div>
     <label>Observaciones <textarea id="o-obs"></textarea></label>
     <p class="sub" id="o-msg"></p>
     <div class="bar"><button class="btn" type="submit" id="o-guardar">Guardar y ver PDF</button><button class="btn sec" type="button" id="o-cancelar">Cancelar</button></div>
@@ -201,9 +201,9 @@ function opcionesProd(sel){var g={},h='<option value="">Elige producto…</optio
  Object.keys(g).forEach(function(k){h+='<optgroup label="'+esc(k)+'">'+g[k].map(function(p){return '<option value="'+esc(p.c)+'"'+(p.c===sel?" selected":"")+'>'+esc(p.n)+'</option>'}).join("")+'</optgroup>'});return h}
 function lineaHTML(l){l=l||{};return '<div class="lin"><select class="lp">'+opcionesProd(l.c)+'</select><input class="lc" type="number" min="0" step="any" inputmode="decimal" placeholder="Cant." value="'+(l.cant||"")+'">'+
  '<input class="lpr" type="number" min="0" step="any" inputmode="decimal" placeholder="Precio $" value="'+(l.precio!=null&&l.precio!==""?l.precio:"")+'"><span class="tt">$0.00</span><button type="button" class="x" title="Quitar">×</button><small class="lu"></small></div>'}
-function recalcular(){var sub=0;document.querySelectorAll("#o-lineas .lin").forEach(function(r){var c=+r.querySelector(".lc").value||0,p=+r.querySelector(".lpr").value||0,t=Math.round(c*p*100)/100;sub+=t;r.querySelector(".tt").textContent=plata(t);
-  var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0];r.querySelector(".lu").textContent=pr?"Cantidad en "+unidad(pr.n)+(pr.c?" · "+pr.c:""):""});
- var iva=Math.round(sub*15)/100;$("#o-sub").textContent=plata(sub);$("#o-iva").textContent=plata(iva);$("#o-tot").textContent=plata(sub+iva)}
+function recalcular(){var sub=0,grav=0;document.querySelectorAll("#o-lineas .lin").forEach(function(r){var c=+r.querySelector(".lc").value||0,p=+r.querySelector(".lpr").value||0,t=Math.round(c*p*100)/100;sub+=t;r.querySelector(".tt").textContent=plata(t);
+  var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0];if(!pr||pr.i!==0)grav+=t;r.querySelector(".lu").textContent=pr?"Cantidad en "+unidad(pr.n)+(pr.c?" · "+pr.c:"")+(pr.i===0?" · IVA 0%":""):""});
+ var iva=Math.round(grav*15)/100;$("#o-sub").textContent=plata(sub);$("#o-iva").textContent=plata(iva);$("#o-tot").textContent=plata(sub+iva)}
 $("#o-lineas").addEventListener("input",recalcular);
 $("#o-lineas").addEventListener("change",function(e){if(e.target.classList.contains("lp")){var r=e.target.closest(".lin"),pr=r.querySelector(".lpr");if(!pr.value&&C.precios[e.target.value]!=null)pr.value=C.precios[e.target.value];recalcular()}});
 $("#o-lineas").addEventListener("click",function(e){if(e.target.classList.contains("x")){e.target.closest(".lin").remove();if(!document.querySelector("#o-lineas .lin"))$("#o-add").click();recalcular()}});
@@ -223,7 +223,7 @@ $("#o-ruc").addEventListener("input",function(){provDesdeRuc(false)});
 $("#nueva-oc").onclick=function(){abrirOC(null)};$("#o-cancelar").onclick=function(){$("#f-oc").hidden=true};
 $("#f-oc").addEventListener("submit",function(e){e.preventDefault();var m=$("#o-msg");
  var lineas=[].map.call(document.querySelectorAll("#o-lineas .lin"),function(r){var pr=C.productos.filter(function(x){return x.c===r.querySelector(".lp").value})[0]||{};
-  return {c:pr.c||"",n:pr.n||"",u:pr.n?unidad(pr.n):"",cant:r.querySelector(".lc").value,precio:r.querySelector(".lpr").value}}).filter(function(l){return l.n});
+  return {c:pr.c||"",n:pr.n||"",u:pr.n?unidad(pr.n):"",iva:pr.i===0?0:15,cant:r.querySelector(".lc").value,precio:r.querySelector(".lpr").value}}).filter(function(l){return l.n});
  var rr=$("#o-ruc").value.replace(/\D/g,"");if(rr.length!==13&&rr.length!==10){m.innerHTML='<span class="err">Escriba el RUC del proveedor (13 números).</span>';$("#o-ruc").focus();return}
  if(!$("#o-razon").value.trim()){m.innerHTML='<span class="err">Escriba la razón social del proveedor.</span>';$("#o-razon").focus();return}
  var ce=$("#o-correo").value.trim();if(ce&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ce)){m.innerHTML='<span class="err">Revise el correo del proveedor.</span>';return}

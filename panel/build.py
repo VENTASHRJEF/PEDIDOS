@@ -11,7 +11,7 @@ print('ok')
 
 # Página de la app (compras.html): el mismo panel de Compras/Proveedores, pero entra con clave y habla con el servidor por internet
 sheet_url = re.search(r'const SHEET_URL="([^"]+)"', idx).group(1)
-cat_demo = json.dumps([{'c':p['c'],'g':p.get('g',''),'n':p['n']} for p in json.loads(re.sub(r'([{,])(\w+):', r'\1"\2":', cat))], ensure_ascii=False)
+cat_demo = json.dumps([{'c':p['c'],'g':p.get('g',''),'n':p['n'],'i':(0 if p.get('i')==0 else 15)} for p in json.loads(cat)], ensure_ascii=False)
 shim = '''<script>
 var CAT_DEMO='''+cat_demo+''';
 var MODO_APP=true,SHEET_URL=%s,CLAVE="";
@@ -27,7 +27,7 @@ function demoRun(a,args){var d=DEMO_D,x=args[0];
  if(a==="guardarProveedor"){x.ruc=String(x.ruc).replace(/\\D/g,"");x.razon=x.razon.toUpperCase();var ex=d.proveedores.filter(function(p){return p.codigo===x.codigo||p.ruc===x.ruc})[0];
   if(!ex){x.codigo="PRHRJ567"+String(20+d.proveedores.length).padStart(3,"0");d.proveedores.push(x)}else{x.codigo=ex.codigo;d.proveedores=d.proveedores.map(function(p){return p===ex?x:p})}return x.codigo}
  if(a==="guardarOC"){if(x.proveedor)x.codProv=demoRun("guardarProveedor",[x.proveedor]);var p=d.proveedores.filter(function(q){return q.codigo===x.codProv})[0];var ls=x.lineas.map(function(l){var t=Math.round(l.cant*l.precio*100)/100;d.precios[l.c]=+l.precio;return {c:l.c,n:l.n,u:l.u,cant:+l.cant,precio:+l.precio,total:t}});
-  var sub=ls.reduce(function(s,l){return s+l.total},0),iva=Math.round(sub*15)/100,num=x.oc||"OC-"+String(d.ocs.length+1).padStart(4,"0");
+  var sub=ls.reduce(function(s,l){return s+l.total},0),iva=Math.round(x.lineas.reduce(function(s,l,k){return s+(l.iva===0?0:ls[k].total)},0)*15)/100,num=x.oc||"OC-"+String(d.ocs.length+1).padStart(4,"0");
   var o={fila:0,fecha:Date.now(),oc:num,estado:"Borrador",codProv:p.codigo,proveedor:p.razon,correo:p.correo,entrega:x.entrega,lugar:x.lugar,pago:x.pago,obs:x.obs,pdf:"#",enviada:0,total:sub+iva,
    productos:ls.map(function(l){return l.cant+" "+l.u+" - "+l.n+" ["+l.c+"] a $"+l.precio.toFixed(2)}).join(" | "),detalle:{lineas:ls,entrega:x.entrega}};
   d.ocs=d.ocs.filter(function(q){return q.oc!==num});d.ocs.unshift(o);return {oc:num,pdf:"#",total:o.total}}
