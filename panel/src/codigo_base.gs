@@ -282,9 +282,7 @@ function importarOrdenesCompra() {
       hilo.getMessages().forEach(function (m) {
         var texto = m.getPlainBody() || '';
         var asunto = m.getSubject() || '';
-        var num = (texto.match(/\bOC\d{4,}\b/) || asunto.match(/\bOC\d{4,}\b/) || [])[0] ||
-          ((texto.match(/(?:orden de compra|purchase order)\s*(?:n[o°º.]*)?\s*[:#]?\s*([A-Z0-9-]{4,})/i) || [])[1]) ||
-          ('OC-' + m.getId().slice(-6));
+        var num = numeroOC_(m);
         if (ya[num]) return;
         var adj = m.getAttachments().filter(function (a) { return /pdf|image|sheet|excel|word/i.test(a.getContentType()) || /\.(pdf|xlsx?|docx?)$/i.test(a.getName()); });
         var enlaces = adj.map(function (a) { var f = carpeta.createFile(a.copyBlob()).setName(num + ' - ' + a.getName()); return f.getUrl(); });
@@ -307,16 +305,38 @@ function importarOrdenesCompra() {
         ]);
         ya[num] = 1; n++;
         if (m.getDate().getTime() > desde && !/@corporacionhrjef\.org$/i.test(correo)) {
-          try {
-            m.reply(textoOC_('recibida', num),
-              { name: 'Corporación HRJEF' });
-          } catch (e) {}
+          try { m.reply(textoOC_('recibida', num), { name: 'Corporación HRJEF' }); }
+          catch (e) { console.error('No se pudo responder la OC ' + num + ': ' + e); }   // se reintenta con "Responder órdenes de compra sin respuesta"
         }
       });
       hilo.addLabel(etiqueta);
     });
   } finally { lock.releaseLock(); }
   return n;
+}
+function numeroOC_(m) {
+  var texto = m.getPlainBody() || '', asunto = m.getSubject() || '';
+  return (texto.match(/\bOC\d{4,}\b/) || asunto.match(/\bOC\d{4,}\b/) || [])[0] ||
+    ((texto.match(/(?:orden de compra|purchase order)\s*(?:n[o°º.]*)?\s*[:#]?\s*([A-Z0-9-]{4,})/i) || [])[1]) ||
+    ('OC-' + m.getId().slice(-6));
+}
+/** Responde (una vez) las órdenes de compra importadas de los últimos 7 días que todavía no tienen nuestra respuesta en el hilo. */
+function responderOCPendientes() {
+  var n = 0;
+  GmailApp.search('label:' + OC_ETIQUETA + ' newer_than:7d', 0, 50).forEach(function (hilo) {
+    var msgs = hilo.getMessages();
+    var yaRespondida = msgs.some(function (m) { return /@corporacionhrjef\.org/i.test(String(m.getFrom())); });
+    if (yaRespondida) return;
+    var m = msgs[0], de = String(m.getFrom()), correo = ((de.match(/<([^>]+)>/) || [])[1] || de).trim().toLowerCase();
+    if (/@corporacionhrjef\.org$/i.test(correo)) return;
+    try { m.reply(textoOC_('recibida', numeroOC_(m)), { name: 'Corporación HRJEF' }); n++; }
+    catch (e) { console.error('No se pudo responder: ' + e); throw e; }
+  });
+  return n;
+}
+function menuResponderOC() {
+  var n = responderOCPendientes();
+  SpreadsheetApp.getUi().alert(n ? 'Listo: se respondió ' + n + ' orden(es) de compra.' : 'Todas las órdenes de compra de los últimos 7 días ya tienen respuesta.');
 }
 function menuImportarOC() {
   var n = importarOrdenesCompra();
@@ -588,6 +608,7 @@ function onOpen() {
     .addItem('Configurar aviso de WhatsApp', 'menuConfigurarWhatsApp')
     .addSeparator()
     .addItem('Importar órdenes de compra del correo ahora', 'menuImportarOC')
+    .addItem('Responder órdenes de compra sin respuesta', 'menuResponderOC')
     .addItem('Activar automáticos (órdenes de compra y alertas)', 'menuActivarOC')
     .addSeparator()
     .addItem('Poner clave de Compras para la app', 'menuClaveCompras')
