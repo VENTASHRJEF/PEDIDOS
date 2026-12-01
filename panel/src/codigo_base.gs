@@ -861,7 +861,11 @@ function crearPdfOC_(oc) {
   var e = datosEmpresa(), p = oc.prov, d = oc.det;
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var logo = '';
-  var img_ = function (f) { try { return 'data:image/png;base64,' + Utilities.base64Encode(UrlFetchApp.fetch('https://ventashrjef.github.io/PEDIDOS/' + f).getContent()); } catch (err) { return ''; } };
+  // Los logos van dentro del código (LOGOS_PDF) para no depender de internet; si faltan, se descargan de la página
+  var img_ = function (f) {
+    if (typeof LOGOS_PDF !== 'undefined' && LOGOS_PDF[f]) return LOGOS_PDF[f];
+    try { return 'data:image/png;base64,' + Utilities.base64Encode(UrlFetchApp.fetch('https://ventashrjef.github.io/PEDIDOS/' + f).getContent()); }
+    catch (err) { console.warn('No se pudo cargar ' + f + ': ' + err); return ''; } };
   logo = img_('logo.png');
   var marcas = ['heineken.png', 'amstel.png'].map(img_).filter(String).map(function (u) { return '<img src="' + u + '" style="height:42px;margin-left:8px">'; }).join('');
   var f = Utilities.formatDate(oc.fecha instanceof Date ? oc.fecha : new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');

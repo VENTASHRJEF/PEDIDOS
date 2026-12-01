@@ -6,7 +6,14 @@ html = (here / 'src' / 'panel.html').read_text(encoding='utf-8')
 import re
 idx = (here.parent / 'index.html').read_text(encoding='utf-8')
 cat = re.search(r'(?:const|let) CATALOGO=(\[.*?\]);\n', idx).group(1)
-(here / 'Codigo.gs').write_text(base.rstrip() + '\n\n// Lista inicial para crear la hoja Productos (solo se usa la primera vez)\nvar CATALOGO_INICIAL = ' + cat + ';\n\nvar PANEL_HTML = ' + json.dumps(html, ensure_ascii=False) + ';\n', encoding='utf-8')
+import base64, io
+from PIL import Image
+def _b64(f, h):
+    im = Image.open(here.parent / f).convert('RGB'); im.thumbnail((h * 3, h))
+    buf = io.BytesIO(); im.save(buf, 'JPEG', quality=88)
+    return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
+logos = {'logo.png': _b64('logo.png', 172), 'heineken.png': _b64('heineken.png', 96), 'amstel.png': _b64('amstel.png', 96)}
+(here / 'Codigo.gs').write_text(base.rstrip() + '\n\n// Logos para el PDF de las órdenes de compra\nvar LOGOS_PDF = ' + json.dumps(logos) + ';\n\n// Lista inicial para crear la hoja Productos (solo se usa la primera vez)\nvar CATALOGO_INICIAL = ' + cat + ';\n\nvar PANEL_HTML = ' + json.dumps(html, ensure_ascii=False) + ';\n', encoding='utf-8')
 print('ok')
 
 # Página de la app (compras.html): el mismo panel de Compras/Proveedores, pero entra con clave y habla con el servidor por internet
