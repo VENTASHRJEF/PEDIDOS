@@ -787,12 +787,14 @@ function datosEmpresa() {
   var p = PropertiesService.getScriptProperties();
   // Si aún no los guardó desde el panel, usa los datos que aparecen en sus facturas
   return { ruc: p.getProperty('EMPRESA_RUC') || '1793219165001', direccion: p.getProperty('EMPRESA_DIRECCION') || 'Leopoldo Arcos 3 y N54, Quito',
-    telefono: p.getProperty('EMPRESA_TELEFONO') || '0963071265' };
+    telefono: p.getProperty('EMPRESA_TELEFONO') || '0963071265',
+    firmaNombre: p.getProperty('EMPRESA_FIRMA_NOMBRE') || '', firmaCargo: p.getProperty('EMPRESA_FIRMA_CARGO') || 'Gerente General' };
 }
 function guardarDatosEmpresa(d) {
   exigirDuena_();
   var p = PropertiesService.getScriptProperties();
   p.setProperty('EMPRESA_RUC', soloNumeros_(d.ruc)); p.setProperty('EMPRESA_DIRECCION', String(d.direccion || '').trim()); p.setProperty('EMPRESA_TELEFONO', String(d.telefono || '').trim());
+  p.setProperty('EMPRESA_FIRMA_NOMBRE', String(d.firmaNombre || '').trim().toUpperCase()); p.setProperty('EMPRESA_FIRMA_CARGO', String(d.firmaCargo || '').trim());
   return datosEmpresa();
 }
 
@@ -890,7 +892,8 @@ function crearPdfOC_(oc) {
     '<tr><td colspan="5" style="text-align:right"><b>TOTAL</b></td><td style="text-align:right"><b>' + dinero_(d.total) + '</b></td></tr></table>' +
     (oc.obs ? '<p><b>Observaciones:</b> ' + esc(oc.obs) + '</p>' : '') +
     '<p style="margin-top:14px;padding:8px 10px;border:1px solid #f0c36d;background:#fdf6e3"><b>Importante:</b> ' + AVISO_PRECIOS_OC + '</p>' +
-    '<p style="margin-top:50px">_____________________________<br>Autorizado por Corporación HRJEF S.A.S.</p>' +
+    '<p style="margin-top:50px">_____________________________<br>Autorizado por:' + (e.firmaNombre ? ' <b>' + esc(e.firmaNombre) + '</b>' : '') +
+      (e.firmaCargo ? '<br>' + esc(e.firmaCargo) : '') + '<br>Corporación HRJEF S.A.S.</p>' +
     '<p style="color:#5d6b7c">Por favor, incluya el número ' + esc(oc.oc) + ' en su factura y guía de remisión.</p></body></html>';
   var it = DriveApp.getFoldersByName('OC a proveedores');
   var carpeta = it.hasNext() ? it.next() : DriveApp.createFolder('OC a proveedores');
