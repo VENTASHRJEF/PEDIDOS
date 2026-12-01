@@ -261,6 +261,7 @@ var OC_CARPETA = 'Órdenes de compra (pedidos)';
 
 /** Revisa Gmail y agrega cada orden de compra nueva como pedido "pendiente". Devuelve cuántas agregó. */
 function importarOrdenesCompra() {
+  limpiarOCPropias_();
   var hilos = GmailApp.search(OC_BUSQUEDA, 0, 30);
   if (!hilos.length) return 0;
   var etiqueta = GmailApp.getUserLabelByName(OC_ETIQUETA) || GmailApp.createLabel(OC_ETIQUETA);
@@ -284,6 +285,7 @@ function importarOrdenesCompra() {
         var asunto = m.getSubject() || '';
         var num = numeroOC_(m);
         if (ya[num]) return;
+        if (/@corporacionhrjef\.org>?\s*$/i.test(String(m.getFrom()))) return;   // nuestras propias OC a proveedores no son pedidos
         var adj = m.getAttachments().filter(function (a) { return /pdf|image|sheet|excel|word/i.test(a.getContentType()) || /\.(pdf|xlsx?|docx?)$/i.test(a.getName()); });
         var enlaces = adj.map(function (a) { var f = carpeta.createFile(a.copyBlob()).setName(num + ' - ' + a.getName()); return f.getUrl(); });
         var de = String(m.getFrom());
@@ -313,6 +315,16 @@ function importarOrdenesCompra() {
     });
   } finally { lock.releaseLock(); }
   return n;
+}
+/** Quita de Pedidos las órdenes de compra que la empresa mandó a sus proveedores (se importaron por error). */
+function limpiarOCPropias_() {
+  var sh = hoja_(), n = sh.getLastRow();
+  if (n < 2) return 0;
+  var v = sh.getRange(2, 1, n - 1, COLUMNAS.length).getValues(), borradas = 0;
+  for (var i = v.length - 1; i >= 0; i--) {
+    if (String(v[i][C['Vendedor'] - 1]) === 'Orden de compra (correo)' && /@corporacionhrjef\.org$/i.test(String(v[i][C['Correo factura'] - 1]).trim())) { sh.deleteRow(i + 2); borradas++; }
+  }
+  return borradas;
 }
 function numeroOC_(m) {
   var texto = m.getPlainBody() || '', asunto = m.getSubject() || '';
