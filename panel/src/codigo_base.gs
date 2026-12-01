@@ -711,6 +711,7 @@ var COL_PROV = ['Código', 'Razón social', 'RUC', 'Contacto', 'Correo', 'Teléf
 var COL_OCP = ['Fecha', 'OC', 'Estado', 'Código proveedor', 'Proveedor', 'RUC proveedor', 'Correo proveedor', 'Fecha de entrega',
   'Lugar de entrega', 'Forma de pago', 'Productos', 'Subtotal', 'IVA', 'Total', 'Observaciones', 'PDF', 'Enviada', 'Detalle (no editar)'];
 var IVA_OC = 0.15;
+var AVISO_PRECIOS_OC = 'Los precios de esta orden corresponden a los acordados en sus últimas facturas. Si existe un aumento de precio, por favor comuníquenoslo con 15 días de anticipación.';
 
 function hojaSimple_(nombre, cols) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(nombre);
@@ -860,11 +861,13 @@ function crearPdfOC_(oc) {
   var e = datosEmpresa(), p = oc.prov, d = oc.det;
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var logo = '';
-  try { logo = 'data:image/png;base64,' + Utilities.base64Encode(UrlFetchApp.fetch('https://ventashrjef.github.io/PEDIDOS/logo.png').getContent()); } catch (err) {}
+  var img_ = function (f) { try { return 'data:image/png;base64,' + Utilities.base64Encode(UrlFetchApp.fetch('https://ventashrjef.github.io/PEDIDOS/' + f).getContent()); } catch (err) { return ''; } };
+  logo = img_('logo.png');
+  var marcas = ['heineken.png', 'amstel.png'].map(img_).filter(String).map(function (u) { return '<img src="' + u + '" style="height:42px;margin-left:8px">'; }).join('');
   var f = Utilities.formatDate(oc.fecha instanceof Date ? oc.fecha : new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
   var html = '<html><body style="font-family:Arial,sans-serif;font-size:11px;color:#18222f">' +
     '<table style="width:100%"><tr><td>' + (logo ? '<img src="' + logo + '" style="height:70px">' : '') + '</td>' +
-    '<td style="text-align:right"><div style="font-size:18px;font-weight:bold">ORDEN DE COMPRA</div><div style="font-size:15px">' + esc(oc.oc) + '</div><div>Fecha: ' + f + '</div></td></tr></table>' +
+    '<td style="text-align:right">' + (marcas ? '<div style="margin-bottom:6px">' + marcas + '</div>' : '') + '<div style="font-size:18px;font-weight:bold">ORDEN DE COMPRA</div><div style="font-size:15px">' + esc(oc.oc) + '</div><div>Fecha: ' + f + '</div></td></tr></table>' +
     '<p style="margin:8px 0"><b>CORPORACIÓN HRJEF S.A.S.</b>' + (e.ruc ? ' · RUC ' + esc(e.ruc) : '') + '<br>' + esc([e.direccion, e.telefono, CORREO_VENTAS].filter(String).join(' · ')) + '</p>' +
     '<table style="width:100%;border-collapse:collapse;margin:8px 0" cellpadding="5"><tr style="background:#e8eefc"><td colspan="2"><b>PROVEEDOR</b></td></tr>' +
     '<tr><td style="width:50%"><b>' + esc(p.razon) + '</b>' + (p.ruc ? '<br>RUC: ' + esc(p.ruc) : '') + (p.contacto ? '<br>Contacto: ' + esc(p.contacto) : '') + '</td>' +
@@ -882,6 +885,7 @@ function crearPdfOC_(oc) {
     '<tr><td colspan="5" style="text-align:right">IVA ' + Math.round(IVA_OC * 100) + '%</td><td style="text-align:right">' + dinero_(d.iva) + '</td></tr>' +
     '<tr><td colspan="5" style="text-align:right"><b>TOTAL</b></td><td style="text-align:right"><b>' + dinero_(d.total) + '</b></td></tr></table>' +
     (oc.obs ? '<p><b>Observaciones:</b> ' + esc(oc.obs) + '</p>' : '') +
+    '<p style="margin-top:14px;padding:8px 10px;border:1px solid #f0c36d;background:#fdf6e3"><b>Importante:</b> ' + AVISO_PRECIOS_OC + '</p>' +
     '<p style="margin-top:50px">_____________________________<br>Autorizado por Corporación HRJEF S.A.S.</p>' +
     '<p style="color:#5d6b7c">Por favor, incluya el número ' + esc(oc.oc) + ' en su factura y guía de remisión.</p></body></html>';
   var it = DriveApp.getFoldersByName('OC a proveedores');
@@ -903,7 +907,7 @@ function enviarOC(num) {
   MailApp.sendEmail({ to: correo, subject: 'ORDEN DE COMPRA ' + num + ' - Corporación HRJEF S.A.S.',
     body: 'Estimados ' + r[4] + ',\n\nAdjuntamos nuestra orden de compra ' + num + ' por un total de ' + dinero_(Number(r[13])) + ' (IVA incluido).\n' +
       'Fecha de entrega: ' + entrega + '\nLugar de entrega: ' + (r[8] || 'por confirmar') + '\nForma de pago: ' + (r[9] || 'por convenir') + '\n\n' +
-      'Por favor, confírmenos la recepción de esta orden y la fecha de entrega, e incluya el número ' + num + ' en su factura.\n\nSaludos cordiales,\nCorporación HRJEF S.A.S.\n' + CORREO_VENTAS,
+      'Por favor, confírmenos la recepción de esta orden y la fecha de entrega, e incluya el número ' + num + ' en su factura.\n\nIMPORTANTE: ' + AVISO_PRECIOS_OC + '\n\nSaludos cordiales,\nCorporación HRJEF S.A.S.\n' + CORREO_VENTAS,
     attachments: [pdf], name: 'Corporación HRJEF', replyTo: CORREO_VENTAS });
   sh.getRange(k + 2, 3).setValue('Enviada');
   sh.getRange(k + 2, 17).setValue(new Date());
