@@ -420,6 +420,18 @@ var COL_NOMBRE_COMPRA = 'Nombre para compras (opcional)';
 var NOMBRE_COMPRA_INICIAL = { 'LIM006': 'FIBRA VERDE ESTRELLA 10 X 15 CM (PAQUETE 100 UNIDADES)', 'LIM020': 'ESTROPAJO PLATA ESTRELLA (PAQUETE 50 UNIDADES)' };
 var COL_PRODUCTOS = ['Código', 'Categoría', 'Nombre', 'Disponible', 'Foto (enlace)', 'Mínimo (unidades)', 'IVA %'];
 function ivaInicial_(p) { return p.i === 0 ? 0 : 15; }
+// Correcciones de IVA según facturas (se aplican una sola vez por código; después manda lo que diga la hoja)
+var IVA_CORRECCIONES = { 'OFI019': 0, 'OFI024': 0 };
+function corregirIva_(sh) {
+  var props = PropertiesService.getScriptProperties(), hechos = (props.getProperty('IVA_CORR_HECHOS') || '').split(',');
+  var faltan = Object.keys(IVA_CORRECCIONES).filter(function (c) { return hechos.indexOf(c) < 0; });
+  var n = sh.getLastRow();
+  if (!faltan.length || n < 2) return;
+  sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r, i) {
+    var c = String(r[0]).trim(); if (faltan.indexOf(c) >= 0) sh.getRange(i + 2, 7).setValue(IVA_CORRECCIONES[c]);
+  });
+  props.setProperty('IVA_CORR_HECHOS', hechos.concat(faltan).filter(String).join(','));
+}
 function hojaProductos_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(HOJA_PRODUCTOS);
@@ -455,6 +467,7 @@ function hojaProductos_() {
     cods.forEach(function (r, i) { var c = String(r[0]).trim(); if (ncFaltan.indexOf(c) >= 0 && !String(sh.getRange(i + 2, 8).getValue()).trim()) sh.getRange(i + 2, 8).setValue(NOMBRE_COMPRA_INICIAL[c]); });
     propsNc.setProperty('NC_SEMBRADOS', ncHechos.concat(ncFaltan).filter(String).join(','));
   }
+  corregirIva_(sh);
   // Productos nuevos del catálogo: cada código se agrega una sola vez (si después lo borra, no vuelve)
   var props = PropertiesService.getScriptProperties();
   var hechos = (props.getProperty('PROD_SEMBRADOS') || '').split(',');
@@ -787,7 +800,8 @@ var PROVEEDORES_INICIALES = [
   ['CEVALLOS MYRIAM MAGDALENA', '1706515036001', 'Av. Carapungo OE9-20 y Calixto Muzo, Quito'],
   ['VALLEJO MOSCOSO ANDRES LEONARDO (DIST-DIAVMA)', '1721407987001', 'Calle OE7B N44-32 y Francisco de la Pita, Quito'],
   ['DISTRIBUIDORA PAUL CARRERA DISPC SAS', '1793201799001', 'Los Eucaliptos E4-60 y Av. Eloy Alfaro, Quito', '', 'Crédito 30 días'],
-  ['TEXTILES PLANOS ANGOSTOS TEXPLAN', '1792041252001', 'Pasaje E3 N65-129 y Manuel Ambrosi, Quito', '', 'Crédito 8 días']];
+  ['TEXTILES PLANOS ANGOSTOS TEXPLAN', '1792041252001', 'Pasaje E3 N65-129 y Manuel Ambrosi, Quito', '', 'Crédito 8 días'],
+  ['CORPORACION BUDAK S.A.', '1792348137001', 'Francisco de Orellana L-198 y Hernando de Magallanes, Conocoto, Quito', '', 'Contado (transferencia anticipada)']];
 function cargarProveedoresIniciales_() {
   // Cada proveedor de la lista se carga una sola vez (si después lo borra, no vuelve a aparecer)
   var props = PropertiesService.getScriptProperties();
